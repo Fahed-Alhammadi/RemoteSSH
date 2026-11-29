@@ -119,4 +119,6 @@ Questions and bug reports go to [GitHub Issues](https://github.com/Fahed-Alhamma
 
 ## License
 
-[MIT](LICENSE) © 2026 Fahed Alhammadi. Swift and npm dependencies keep their own licenses (mostly MIT or Apache-2.0).
+[MIT](LICENSE). Swift and npm dependencies keep their own licenses (mostly MIT or Apache-2.0).
+
+© 2026 Fahed Alhammadi. All rights reserved.
