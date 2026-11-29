@@ -259,47 +259,6 @@ private func tempURL(_ name: String) -> URL {
     }
 }
 
-@Suite struct ReleaseVerificationTests {
-    private func release(tag: String = "v1.4.0", assets: String) -> Data {
-        Data(#"{"tag_name":"\#(tag)","html_url":"https://github.com/o/r/releases/tag/\#(tag)","assets":[\#(assets)]}"#.utf8)
-    }
-
-    @Test func missingMacAssetAndTagWithoutV() throws {
-        let info = try ReleaseCheck.parse(release(tag: "2.0.1", assets: #"{"name":"RemoteSSH-2.0.1-win-x64.exe","browser_download_url":"https://example.com/a.exe"}"#))
-        #expect(info.version == "2.0.1")
-        #expect(info.downloadURL == nil)
-        #expect(info.sha256 == nil)
-    }
-
-    @Test func digestWithoutSHA256PrefixIsIgnored() throws {
-        let info = try ReleaseCheck.parse(release(assets: #"{"name":"RemoteSSH-1.4.0-macos.zip","browser_download_url":"https://example.com/m.zip","digest":"md5:abc"}"#))
-        #expect(info.downloadURL != nil)
-        #expect(info.sha256 == nil)
-    }
-
-    @Test func verifyChecksum() throws {
-        let file = tempURL("update.zip")
-        try Data("RemoteSSH update".utf8).write(to: file)
-        let digest = try ReleaseCheck.sha256(ofFileAt: file)
-        #expect(digest.count == 64 && digest == digest.lowercased())
-
-        try ReleaseCheck.verify(fileAt: file, sha256: digest)
-        try ReleaseCheck.verify(fileAt: file, sha256: digest.uppercased())  // GitHub digests in any case
-        let wrong = String(repeating: "0", count: 64)
-        #expect(throws: ReleaseCheck.CheckError.checksumMismatch) { try ReleaseCheck.verify(fileAt: file, sha256: wrong) }
-        #expect(throws: ReleaseCheck.CheckError.missingChecksum) { try ReleaseCheck.verify(fileAt: file, sha256: nil) }
-        #expect(throws: ReleaseCheck.CheckError.missingChecksum) { try ReleaseCheck.verify(fileAt: file, sha256: "") }
-    }
-
-    @Test func parsedUppercaseDigestVerifies() throws {
-        let file = tempURL("update.zip")
-        try Data("payload".utf8).write(to: file)
-        let digest = try ReleaseCheck.sha256(ofFileAt: file).uppercased()
-        let info = try ReleaseCheck.parse(release(assets: #"{"name":"RemoteSSH-1.4.0-macos.zip","browser_download_url":"https://example.com/m.zip","digest":"sha256:\#(digest)"}"#))
-        try ReleaseCheck.verify(fileAt: file, sha256: info.sha256)
-    }
-}
-
 @Suite struct QueueStoreTests {
     @Test func savesOnlyChangesAndKeepsOrder() throws {
         let url = tempURL("queue.sqlite3")

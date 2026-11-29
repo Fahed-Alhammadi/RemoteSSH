@@ -3,7 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(Updater.autoCheckKey) private var checkForUpdates = true
+    @ObservedObject private var updater = Updater.shared
     @AppStorage(Theme.Appearance.key) private var appearance = Theme.Appearance.system.rawValue
 
     var body: some View {
@@ -43,11 +43,16 @@ struct SettingsView: View {
             .tabItem { Label("Interface", systemImage: "macwindow") }
 
             Form {
-                Toggle("Check for updates at startup", isOn: $checkForUpdates)
-                Button("Check Now") { Task { await Updater.shared.check(manual: true) } }
-                Text("Updates are downloaded from the project's GitHub releases.")
+                Toggle("Check for updates automatically", isOn: $updater.checksAutomatically)
+                Toggle("Download and install updates automatically", isOn: $updater.downloadsAutomatically)
+                    .disabled(!updater.checksAutomatically)
+                CheckForUpdatesButton("Check Now")
+                Text(updater.isAvailable
+                     ? "Updates are downloaded from the project's GitHub releases and installed only if they are signed by the RemoteSSH developer."
+                     : "Updates only work for the RemoteSSH.app bundle.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            .disabled(!updater.isAvailable)
             .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
         }
         .formStyle(.grouped)

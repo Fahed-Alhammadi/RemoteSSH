@@ -20,7 +20,7 @@ struct RemoteSSHApp: App {
                 .onAppear {
                     NSApplication.shared.activate(ignoringOtherApps: true)
                     Theme.Appearance.apply(UserDefaults.standard.string(forKey: Theme.Appearance.key))
-                    Updater.shared.checkAtLaunch()
+                    Updater.shared.start()
                 }
         }
         .commands { commands }
@@ -36,7 +36,7 @@ struct RemoteSSHApp: App {
             Button("About RemoteSSH") { AboutPanel.show() }
         }
         CommandGroup(after: .appInfo) {
-            Button("Check for Updates…", systemImage: "arrow.down.circle") { Task { await Updater.shared.check(manual: true) } }
+            CheckForUpdatesButton("Check for Updates…")
         }
         CommandGroup(after: .newItem) {
             Button("Site Manager…", systemImage: "square.stack.3d.up") { model.showSiteManager = true }

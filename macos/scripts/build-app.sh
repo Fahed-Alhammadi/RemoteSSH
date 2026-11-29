@@ -10,8 +10,11 @@ if [ -z "${SDKROOT:-}" ] && ! xcode-select -p | grep -q Xcode.app; then
   [ -n "$SDK" ] && export SDKROOT="$SDK"
 fi
 
-swift build -c release --product RemoteSSH
-BIN=$(swift build -c release --show-bin-path)/RemoteSSH
+# SWIFT_BUILD_FLAGS: extra flags for this Mac, e.g. "--build-system native" without the Metal Toolchain.
+# shellcheck disable=SC2086
+swift build -c release --product RemoteSSH ${SWIFT_BUILD_FLAGS:-}
+# shellcheck disable=SC2086
+BIN=$(swift build -c release --show-bin-path ${SWIFT_BUILD_FLAGS:-})/RemoteSSH
 # VERSION may be passed in (the release workflow uses the tag); otherwise the nearest vX.Y.Z tag is used.
 VERSION=${VERSION:-$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo "1.0.0")}
 VERSION=${VERSION#v}
@@ -20,6 +23,12 @@ APP=dist/RemoteSSH.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/RemoteSSH"
+
+# Sparkle (the updater, Sources/RemoteSSH/Support/Updater.swift): the prebuilt framework SwiftPM downloaded goes
+# into Contents/Frameworks, where the app loads it from. ditto keeps the framework's symlinks and permissions.
+mkdir -p "$APP/Contents/Frameworks"
+ditto .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
+install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/RemoteSSH"
 
 ICONSET=$(mktemp -d)/RemoteSSH.iconset
 mkdir -p "$ICONSET"
@@ -50,6 +59,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <!-- Files the app downloads get the quarantine flag, so Gatekeeper checks them before they run. -->
   <key>LSFileQuarantineEnabled</key><true/>
   <key>NSHumanReadableCopyright</key><string>Copyright (c) 2026 Fahed Alhammadi</string>
+  <!-- Sparkle: the feed of the newest GitHub release (written by scripts/appcast.sh), the public half of the
+       update key (the same Ed25519 key as UPDATE_PUBLIC_KEY in electron/src/main/updateSignature.ts, as raw
+       base64; scripts/appcast.sh refuses to sign with a key that doesn't match it), and daily checks on by
+       default without Sparkle's "check automatically?" question. -->
+  <key>SUFeedURL</key><string>https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>g17hZdrkZ1h5z2SalL38Cn4Vb1afmsUtHOVpMAR5884=</string>
+  <key>SUEnableAutomaticChecks</key><true/>
 </dict>
 </plist>
 PLIST
@@ -58,7 +74,16 @@ PLIST
 # hardened runtime and a secure timestamp that notarization requires. Without it, an ad-hoc signature keeps
 # Gatekeeper/Keychain consistent on this Mac.
 if [ -n "${SIGN_IDENTITY:-}" ]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+  # Sparkle's helpers are signed one by one, inside out, as its documentation asks (never --deep: the downloader
+  # service keeps its own entitlements).
+  SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+  SIGN=(codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY")
+  "${SIGN[@]}" "$SPARKLE/Versions/B/XPCServices/Installer.xpc"
+  "${SIGN[@]}" --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+  "${SIGN[@]}" "$SPARKLE/Versions/B/Autoupdate"
+  "${SIGN[@]}" "$SPARKLE/Versions/B/Updater.app"
+  "${SIGN[@]}" "$SPARKLE"
+  "${SIGN[@]}" "$APP"
 else
   codesign --force --deep --sign - "$APP"
 fi
