@@ -17,7 +17,7 @@ import { Terminals } from '../src/main/terminal'
 import { isPlainName, TransferManager, uniqueLocalName } from '../src/main/transfers'
 import { displayAddress, effectivePort, makeSite, normalizeSite, parseQuickConnect } from '../src/shared/site'
 import { defaultSettings, type AppSettings, type FileEntry, type PromptRequest, type Site, type TransferItem } from '../src/shared/types'
-import { compareVersions, hasControlChars, Permissions, RemotePath, shellQuote } from '../src/shared/util'
+import { compareVersions, hasControlChars, Permissions, RemotePath, shellQuote, versionFromLatestYml } from '../src/shared/util'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'remotessh-test-'))
 
@@ -177,6 +177,19 @@ describe('stores', () => {
     fs.writeFileSync(path.join(dir, 'a.txt'), '')
     fs.writeFileSync(path.join(dir, 'a (1).txt'), '')
     expect(path.basename(uniqueLocalName(path.join(dir, 'a.txt')))).toBe('a (2).txt')
+  })
+})
+
+describe('versionFromLatestYml', () => {
+  it('reads the version electron-builder writes', () => {
+    expect(versionFromLatestYml("version: 1.1.0\nfiles:\n  - url: RemoteSSH-1.1.0-win.exe\npath: RemoteSSH-1.1.0-win.exe\n")).toBe('1.1.0')
+    expect(versionFromLatestYml("version: '2.10.3'\n")).toBe('2.10.3')
+  })
+  it('rejects anything else', () => {
+    expect(versionFromLatestYml('')).toBeNull()
+    expect(versionFromLatestYml('<html>Not Found</html>')).toBeNull()
+    expect(versionFromLatestYml('  version: 1.0.0')).toBeNull()
+    expect(versionFromLatestYml('version: 1.0.0-beta.1')).toBeNull()
   })
 })
 

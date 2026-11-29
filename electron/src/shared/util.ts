@@ -98,6 +98,11 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
+/** The `version:` of a release's latest.yml (written by electron-builder), or null when the text is not one. */
+export function versionFromLatestYml(text: string): string | null {
+  return /^version:[ \t]*['"]?(\d+\.\d+\.\d+)['"]?[ \t]*$/m.exec(text)?.[1] ?? null
+}
+
 /** Quotes a string as one POSIX shell word. */
 export function shellQuote(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`

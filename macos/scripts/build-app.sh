@@ -66,6 +66,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>SUFeedURL</key><string>https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key><string>g17hZdrkZ1h5z2SalL38Cn4Vb1afmsUtHOVpMAR5884=</string>
   <key>SUEnableAutomaticChecks</key><true/>
+  <!-- Updates download in the background and are installed when the app quits (a switch in Settings > Updates). -->
+  <key>SUAutomaticallyUpdate</key><true/>
 </dict>
 </plist>
 PLIST
