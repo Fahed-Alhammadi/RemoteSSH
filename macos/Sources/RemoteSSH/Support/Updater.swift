@@ -1,183 +1,88 @@
-import AppKit
-import RemoteSSHCore
-import Security
+import Combine
+import Sparkle
+import SwiftUI
 
-/// Checks GitHub for a newer release, then downloads, verifies and swaps in the new app and relaunches.
+/// App updates with Sparkle, the standard updater for Mac apps outside the App Store.
+///
+/// Sparkle reads the release feed (`SUFeedURL` in Info.plist: `appcast.xml` of the newest GitHub release), checks
+/// once a day, shows its own update window with the release notes, and installs an update only when its EdDSA
+/// signature matches `SUPublicEDKey` and it is signed by the same Developer ID. The release workflow signs the
+/// download and writes the feed (`.github/workflows/release.yml`).
+///
+/// Both Info.plist keys are written by `scripts/build-app.sh`, so a bare `swift run` build has no updater.
 @MainActor
-final class Updater {
+final class Updater: ObservableObject {
     static let shared = Updater()
-    static let autoCheckKey = "RemoteSSH.checkForUpdates"
 
-    private var busy = false
-    private var checkedAtLaunch = false
+    /// The setting of the updater this one replaced (versions up to 1.0.15); carried over once, then removed.
+    private static let legacyAutoCheckKey = "RemoteSSH.checkForUpdates"
 
-    private var currentVersion: String? {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-    }
+    private let controller: SPUStandardUpdaterController?
+    private var observers: Set<AnyCancellable> = []
 
-    /// Once per launch, a few seconds after the window appears, if enabled in Settings.
-    func checkAtLaunch() {
-        guard !checkedAtLaunch else { return }
-        checkedAtLaunch = true
-        guard UserDefaults.standard.object(forKey: Self.autoCheckKey) as? Bool ?? true, currentVersion != nil else { return }
-        Task {
-            try? await Task.sleep(for: .seconds(5))
-            await check(manual: false)
-        }
-    }
+    /// False while a check is running, and always for a build without the feed keys.
+    @Published private(set) var canCheckForUpdates = false
 
-    /// `manual` checks report "up to date" and errors; launch checks stay silent unless there is an update.
-    func check(manual: Bool) async {
-        guard !busy else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            guard let current = currentVersion else {
-                throw UpdateError("Updates only work for the RemoteSSH.app bundle.")
-            }
-            guard let release = try await ReleaseCheck.latest(),
-                  ReleaseCheck.compare(release.version, current) == .orderedDescending else {
-                if manual { alert("You're up to date", "RemoteSSH \(current) is the latest version.") }
-                return
-            }
-            try await offer(release, current: current)
-        } catch {
-            if manual { alert("Could not update", error.localizedDescription, style: .warning) }
-        }
-    }
+    /// Whether this build can update itself (the packaged RemoteSSH.app).
+    var isAvailable: Bool { controller != nil }
 
-    private func offer(_ release: ReleaseInfo, current: String) async throws {
-        let app = Bundle.main.bundleURL
-        // An update is only installed when it can be verified against the release's SHA-256 checksum.
-        let blocker = installBlocker(app) ?? (release.downloadURL != nil && release.sha256 == nil
-            ? "The release has no checksum, so it can't be installed automatically. Download it from GitHub." : nil)
-        guard let download = release.downloadURL, let sha256 = release.sha256, blocker == nil else {
-            // No macOS download, no checksum, or the app can't replace itself: offer the release page instead.
-            let note = blocker ?? "Download it from GitHub."
-            if ask("RemoteSSH \(release.version) is available", "You have version \(current). \(note)",
-                   buttons: ["Open Download Page", "Later"]) {
-                NSWorkspace.shared.open(release.pageURL)
-            }
+    private init() {
+        let info = Bundle.main.infoDictionary ?? [:]
+        guard info["SUFeedURL"] is String, info["SUPublicEDKey"] is String else {
+            controller = nil
             return
         }
-        guard ask("RemoteSSH \(release.version) is available",
-                  "You have version \(current). Download and install it now? RemoteSSH will relaunch.",
-                  buttons: ["Install and Relaunch", "Later"]) else { return }
-        let newApp = try await fetch(download, sha256: sha256)
-        try relaunch(replacing: app, with: newApp)
+        controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
     }
 
-    /// Why the running app can't be replaced in place, or nil when it can.
-    private func installBlocker(_ app: URL) -> String? {
-        if app.path.contains("/AppTranslocation/") {
-            return "Move RemoteSSH to the Applications folder, then check again."
+    /// Starts the daily check. Called once the main window is on screen; later calls do nothing.
+    func start() {
+        guard let controller, observers.isEmpty else { return }
+        let updater = controller.updater
+        let defaults = UserDefaults.standard
+        if let old = defaults.object(forKey: Self.legacyAutoCheckKey) as? Bool {
+            if !old { updater.automaticallyChecksForUpdates = false }
+            defaults.removeObject(forKey: Self.legacyAutoCheckKey)
         }
-        if !FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path) {
-            return "RemoteSSH can't replace itself in \(app.deletingLastPathComponent().path)."
-        }
-        return nil
+        updater.publisher(for: \.canCheckForUpdates)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.canCheckForUpdates = $0 }
+            .store(in: &observers)
+        controller.startUpdater()
     }
 
-    /// Downloads and unpacks the zip, then checks the checksum, bundle ID and code signature. When this app is
-    /// signed with a Developer ID, the update must be signed by the same team.
-    private func fetch(_ url: URL, sha256: String) async throws -> URL {
-        let (zip, response) = try await URLSession.shared.download(from: url)
-        defer { try? FileManager.default.removeItem(at: zip) }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError("The download failed.") }
-        let bundleID = Bundle.main.bundleIdentifier
-        let currentApp = Bundle.main.bundleURL
-        // Hashing, unpacking and codesign take a while: keep them off the main actor.
-        return try await Task.detached(priority: .userInitiated) {
-            try ReleaseCheck.verify(fileAt: zip, sha256: sha256)
-            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("RemoteSSH-update-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            do {
-                try Self.run("/usr/bin/ditto", ["-x", "-k", zip.path, dir.path])
-                let newApp = dir.appendingPathComponent("RemoteSSH.app")
-                guard Bundle(url: newApp)?.bundleIdentifier == bundleID else {
-                    throw UpdateError("The download does not contain RemoteSSH.")
-                }
-                try Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", newApp.path])
-                if let team = Self.teamIdentifier(of: currentApp), !Self.isSigned(newApp, byTeam: team) {
-                    throw UpdateError("The download is not signed by the RemoteSSH developer.")
-                }
-                return newApp
-            } catch {
-                try? FileManager.default.removeItem(at: dir)
-                throw error
-            }
-        }.value
+    /// A check the user asked for: Sparkle reports the result either way.
+    func checkForUpdates() {
+        controller?.checkForUpdates(nil)
     }
 
-    /// A detached shell waits for this process to quit, swaps the bundles (restoring on failure) and reopens the app.
-    private func relaunch(replacing app: URL, with newApp: URL) throws {
-        let script = """
-        while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
-        rm -rf "$2.old"
-        if mv "$2" "$2.old" && mv "$3" "$2"; then rm -rf "$2.old"; else mv "$2.old" "$2"; fi
-        rm -rf "$(dirname "$3")"
-        xattr -dr com.apple.quarantine "$2" 2>/dev/null
-        open "$2"
-        """
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), app.path, newApp.path]
-        try process.run()
-        NSApp.terminate(nil)
-    }
-
-    private nonisolated static func run(_ tool: String, _ arguments: [String]) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            throw UpdateError("Could not verify the downloaded app (\((tool as NSString).lastPathComponent) failed).")
+    /// Sparkle keeps both settings itself (in the app's defaults); they are only written when the user changes them.
+    var checksAutomatically: Bool {
+        get { controller?.updater.automaticallyChecksForUpdates ?? false }
+        set {
+            objectWillChange.send()
+            controller?.updater.automaticallyChecksForUpdates = newValue
         }
     }
 
-    /// The Team ID in an app's signature, or nil for ad-hoc and unsigned builds.
-    private nonisolated static func teamIdentifier(of app: URL) -> String? {
-        var code: SecStaticCode?
-        var info: CFDictionary?
-        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
-              SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess
-        else { return nil }
-        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
-    }
-
-    /// Whether `app` has a valid signature from an Apple-issued certificate of `team`.
-    private nonisolated static func isSigned(_ app: URL, byTeam team: String) -> Bool {
-        var code: SecStaticCode?
-        var requirement: SecRequirement?
-        let text = "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"" as CFString
-        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString(text, [], &requirement) == errSecSuccess else { return false }
-        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
-        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
-    }
-
-    private func ask(_ title: String, _ message: String, buttons: [String]) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        buttons.forEach { alert.addButton(withTitle: $0) }
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    private func alert(_ title: String, _ message: String, style: NSAlert.Style = .informational) {
-        let alert = NSAlert()
-        alert.alertStyle = style
-        alert.messageText = title
-        alert.informativeText = message
-        alert.runModal()
+    var downloadsAutomatically: Bool {
+        get { controller?.updater.automaticallyDownloadsUpdates ?? false }
+        set {
+            objectWillChange.send()
+            controller?.updater.automaticallyDownloadsUpdates = newValue
+        }
     }
 }
 
-struct UpdateError: LocalizedError {
-    let errorDescription: String?
-    init(_ message: String) { errorDescription = message }
+/// "Check for Updates…" for the app menu and Settings; disabled while a check is running.
+struct CheckForUpdatesButton: View {
+    @ObservedObject private var updater = Updater.shared
+    private let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Button(title, systemImage: "arrow.down.circle") { updater.checkForUpdates() }
+            .disabled(!updater.canCheckForUpdates)
+    }
 }

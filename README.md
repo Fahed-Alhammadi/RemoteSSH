@@ -47,7 +47,7 @@ Every [release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest) in
 
 The macOS app is signed with a Developer ID and notarized by Apple, so it opens without a warning. The Windows builds are not code-signed, so Windows lists the publisher as *Unknown publisher* and SmartScreen may show *Windows protected your PC* the first time. Choose *More info → Run anyway*. Every release file is built from this repository by GitHub Actions, and the release page lists each file's SHA-256 checksum if you want to compare it with your download.
 
-**Updates:** the apps look for a new release at startup (you can turn this off in Settings) or when you choose *Check for Updates…*, and install it when you agree. The Windows portable `.exe` and the Linux `.tar.gz` open the release page instead.
+**Updates:** the apps look for a new release (the Mac app once a day, the Windows and Linux apps at startup; you can turn this off in Settings) or when you choose *Check for Updates…*, and install it when you agree. The Mac app shows what's new and can also download and install updates by itself (Settings → Updates). The Windows portable `.exe` and the Linux `.tar.gz` open the release page instead.
 
 ## Features
 
@@ -71,7 +71,7 @@ The macOS app is signed with a Developer ID and notarized by Apple, so it opens 
 - **Downloads** can't write outside the folder you chose, and View/Edit shows scripts and programs in their folder instead of opening them. Downloaded files are marked as coming from the internet (quarantine on macOS, Mark-of-the-Web on Windows), so Gatekeeper and SmartScreen check them.
 - **Terminal.** A folder name with control characters is never typed into the shell, so a hostile file name can't run commands. On macOS, links in the terminal open only after you confirm the real address.
 - **Imports** never carry certificate trust from another computer, and sites that use plain FTP are pointed out.
-- **Updates** to the released Mac app are installed only if they are signed by the same developer. On Windows and Linux, an update is installed only if it matches the release's signed list of packages (Ed25519), so a changed or swapped download is refused.
+- **Updates** to the Mac app (through [Sparkle](https://sparkle-project.org)) are installed only if they carry the release's EdDSA signature and are signed by the same developer. On Windows and Linux, an update is installed only if it matches the release's signed list of packages (Ed25519), so a changed or swapped download is refused.
 
 ## Where data is stored
 
@@ -87,7 +87,7 @@ The apps contact only your servers and GitHub (to look for updates). There are n
 
 | Path | What |
 | --- | --- |
-| `macos/` | macOS app: SwiftUI, Citadel for SFTP, libcurl for FTP/FTPS, SwiftTerm |
+| `macos/` | macOS app: SwiftUI, Citadel for SFTP, libcurl for FTP/FTPS, SwiftTerm, Sparkle for updates |
 | `electron/` | Windows and Linux app: Electron, React, TypeScript, ssh2, basic-ftp, xterm.js |
 | `windows/`, `linux/` | Packaging settings for the Electron app; packages are written to their `dist/` |
 | `Website/` | The website (deployed to GitHub Pages by `.github/workflows/pages.yml`) |

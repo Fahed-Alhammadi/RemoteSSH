@@ -1,11 +1,10 @@
 import AppKit
-import RemoteSSHCore
 
 /// The standard About panel, with links to the website and the source code under the copyright
 /// (which comes from `NSHumanReadableCopyright` in Info.plist).
 enum AboutPanel {
     static let website = URL(string: "https://fahed-alhammadi.github.io/RemoteSSH/")!
-    static let repository = URL(string: "https://github.com/\(ReleaseCheck.repository)")!
+    static let repository = URL(string: "https://github.com/Fahed-Alhammadi/RemoteSSH")!
 
     @MainActor static func show() {
         let paragraph = NSMutableParagraphStyle()

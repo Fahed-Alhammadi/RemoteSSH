@@ -20,6 +20,8 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-log.git", "1.5.0"..<"1.16.0"),
         // Terminal emulator view. Pinned: 1.20 is a pre-release and 1.99 previews 2.0's I/O changes.
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.19.0"),
+        // App updates (Support/Updater.swift). A prebuilt framework; scripts/build-app.sh copies it into the bundle.
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
     ],
     targets: [
         // Thin C shim over the system libcurl (FTP/FTPS); curl_easy_setopt is variadic and not callable from Swift.
@@ -42,7 +44,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "RemoteSSH",
-            dependencies: ["RemoteSSHCore", .product(name: "SwiftTerm", package: "SwiftTerm")]
+            dependencies: [
+                "RemoteSSHCore",
+                .product(name: "SwiftTerm", package: "SwiftTerm"),
+                .product(name: "Sparkle", package: "Sparkle"),
+            ]
         ),
         .testTarget(
             name: "RemoteSSHCoreTests",
