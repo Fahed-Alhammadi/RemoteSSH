@@ -210,6 +210,9 @@ td:nth-child(2) { font-family: var(--mono); }
 .files li:first-child a { border-top: 1px solid var(--line); }
 .files a:hover { color: var(--accent-ink); }
 .files .size { color: var(--muted); font-variant-numeric: tabular-nums; }
+.updates-shot { margin: clamp(28px, 4vw, 44px) auto 0; max-width: 480px; text-align: center; }
+.updates-shot img { width: 100%; height: auto; }
+.updates-shot figcaption { color: var(--muted); font-size: 0.9rem; }
 .note { margin-top: auto; color: var(--muted); font-size: 0.9rem; }
 .older { margin-top: 24px; color: var(--muted); }
 

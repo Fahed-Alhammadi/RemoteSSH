@@ -47,6 +47,8 @@ Every [release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest) in
 
 The macOS app is signed with a Developer ID and notarized by Apple, so it opens without a warning. The Windows builds are not code-signed, so Windows lists the publisher as *Unknown publisher* and SmartScreen may show *Windows protected your PC* the first time. Choose *More info → Run anyway*. Every release file is built from this repository by GitHub Actions, and the release page lists each file's SHA-256 checksum if you want to compare it with your download.
 
+<p align="center"><img src="screenshots/desktop/macos-settings-updates-light.png" alt="RemoteSSH on a Mac: Settings, Updates tab, with the switches for checking and installing updates automatically." width="420"></p>
+
 **Updates:** the apps look for a new release (the Mac app once a day, the Windows and Linux apps at startup; you can turn this off in Settings) or when you choose *Check for Updates…*. A new version is downloaded in the background. The Windows and Linux apps then offer to restart, and install it when you quit otherwise; the Mac app installs it when you quit (Settings → Updates has a switch to be asked first). The Windows portable `.exe` and the Linux `.tar.gz` open the release page instead.
 
 ## Features
