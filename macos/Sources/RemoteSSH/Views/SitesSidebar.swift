@@ -82,11 +82,11 @@ struct SitesSidebar: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle(scale: 0.98))
         .accessibilityValue(active ? (model.connection == .connected ? "Connected" : "Connecting") : "")
         .disabled(site.host.isEmpty)
         .help(site.host.isEmpty ? "This site has no host name" : "Connect to \(site.name)")
-        .listRowBackground(active ? RoundedRectangle(cornerRadius: 6).fill(Theme.accentSoft).padding(.horizontal, 6) : nil)
+        .listRowBackground(active ? RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.accentSoft).padding(.horizontal, 6) : nil)
     }
 }
 

@@ -77,8 +77,8 @@ struct CommandBar: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 30)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(nsColor: .separatorColor)))
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(Color(nsColor: .separatorColor)))
     }
 
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -109,10 +109,10 @@ struct IconButton: View {
                 .font(.system(size: 14))
                 .frame(width: 28, height: 28)
                 .foregroundStyle(active ? Theme.accent : .secondary)
-                .background(active ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 5))
+                .background(active ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .help(label)
         // VoiceOver reads the name without the shortcut hint, e.g. "Reconnect" for "Reconnect (⌘R)".
         .accessibilityLabel(label.components(separatedBy: " (").first ?? label)

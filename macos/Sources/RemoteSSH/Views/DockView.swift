@@ -88,7 +88,7 @@ struct DockView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle(scale: 0.97))
         .help(active ? "Hide \(title)" : "Show \(title)")
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(active ? .isSelected : [])

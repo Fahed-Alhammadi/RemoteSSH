@@ -17,6 +17,20 @@ enum Theme {
     static let upload = adaptive(light: 0x2563EB, dark: 0x60A5FA)
     static let download = success
 
+    /// Corner radii: --radius-sm / --radius / --radius-lg / --radius-xl.
+    enum Radius {
+        static let small: CGFloat = 4
+        static let control: CGFloat = 6
+        static let card: CGFloat = 10
+        static let sheet: CGFloat = 12
+    }
+
+    /// Critically damped spring (damping ratio 1, response 0.35 s), as `--spring` in CSS. Nil under Reduce Motion,
+    /// so callers fall back to an instant change.
+    static func spring(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 1)
+    }
+
     /// The terminal is always ink (the icon's ">_" surface), in both appearances. Mirrors the --term-* CSS variables.
     enum Terminal {
         static let background = rgb(0x0A1019)
@@ -67,6 +81,18 @@ struct PaneTitleStyle: LabelStyle {
             configuration.title.fontWeight(.semibold)
         }
         .fixedSize()
+    }
+}
+
+/// Press feedback that lands on mouse-down (shrink at once, spring back on release), as in the Electron app.
+struct PressableStyle: ButtonStyle {
+    var scale: CGFloat = 0.9
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .animation(configuration.isPressed ? .linear(duration: 0.06) : Theme.spring(reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }
 

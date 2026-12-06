@@ -9,8 +9,8 @@ struct TerminalPanel: View {
     var body: some View {
         TerminalHost(terminal: terminal)
             .padding(EdgeInsets(top: 6, leading: 10, bottom: 4, trailing: 2))
-            .background(SwiftUI.Color(nsColor: Theme.Terminal.background), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.06)))
+            .background(SwiftUI.Color(nsColor: Theme.Terminal.background), in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(.white.opacity(0.06)))
             .padding([.horizontal, .bottom], 8)
     }
 }
@@ -41,7 +41,7 @@ struct TerminalPlaceholder: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(SwiftUI.Color(nsColor: Theme.Terminal.background), in: RoundedRectangle(cornerRadius: 8))
+        .background(SwiftUI.Color(nsColor: Theme.Terminal.background), in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .padding([.horizontal, .bottom], 8)
     }
 

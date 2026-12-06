@@ -170,7 +170,7 @@ export function ContextMenu(props: { x: number; y: number; items: MenuEntry[]; o
   }
   return (
     <div className="menu-backdrop" onMouseDown={props.onClose} onContextMenu={(e) => (e.preventDefault(), props.onClose())}>
-      <div className="context-menu" ref={ref} role="menu" tabIndex={-1} style={{ left: pos.x, top: pos.y }} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
+      <div className="context-menu" ref={ref} role="menu" tabIndex={-1} style={{ left: pos.x, top: pos.y, ['--origin' as string]: `${props.x - pos.x}px ${props.y - pos.y}px` }} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
         {props.items.map((item, i) =>
           item === 'separator' ? (
             <div key={i} className="separator" role="separator" />
@@ -217,6 +217,8 @@ export function useVirtualRows(count: number, rowHeight: number) {
       const top = Math.floor(el.scrollTop / rowHeight) * rowHeight
       const height = el.clientHeight
       setView((v) => (v.top === top && v.height === height ? v : { top, height }))
+      // Lets CSS draw the scroll edge under a sticky header (no re-render).
+      el.toggleAttribute('data-scrolled', el.scrollTop > 0)
     }
     update()
     const ro = new ResizeObserver(update)
