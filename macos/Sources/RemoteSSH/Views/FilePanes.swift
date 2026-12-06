@@ -258,8 +258,8 @@ struct RemotePane: View {
                             .font(.system(size: 22, weight: .medium))
                             .foregroundStyle(Theme.accent)
                             .frame(width: 52, height: 52)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                            .background(.background, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(.separator))
                             .accessibilityHidden(true)
                         Text(connecting ? "Connecting…" : "Not connected").font(.headline).padding(.top, 4)
                         if !connecting {

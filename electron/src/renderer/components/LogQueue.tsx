@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   ArrowDownToLine,
   ArrowDownUp,
@@ -21,6 +21,7 @@ import {
 import type { LogKind, LogLine, TransferItem } from '../../shared/types'
 import { formatSize } from '../../shared/util'
 import { useLog } from '../logStore'
+import { project, rubberband, springTo, VelocityTracker } from '../spring'
 import type { TerminalStatus } from './TerminalView'
 import { ContextMenu, IconButton, useVirtualRows } from './ui'
 
@@ -141,27 +142,85 @@ export function Dock(props: {
     props.onOpen(true)
   }
 
-  // Drag the top edge (or focus it and use the arrow keys) to resize.
-  const clampHeight = (h: number) => Math.max(140, Math.min(window.innerHeight - 240, h))
+  // The dock's height springs between states. `live` overrides the stored height while a drag or a spring
+  // runs; every gesture starts from the height on screen, so a moving dock can be grabbed again at any time.
+  const [live, setLive] = useState<number | null>(null)
+  const [resizing, setResizing] = useState(false)
+  const spring = useRef<(() => void) | null>(null)
+  const shown = live ?? props.height
+  const shownRef = useRef(shown)
+  shownRef.current = shown
+  const BAR = 41 // the tab bar and the top border: the dock's collapsed height
+  const MIN = 140
+  const maxHeight = () => Math.max(MIN, window.innerHeight - 240)
+  const clampHeight = (h: number) => Math.max(MIN, Math.min(maxHeight(), h))
+  const stopSpring = () => {
+    spring.current?.()
+    spring.current = null
+  }
+  useEffect(() => stopSpring, [])
+  const animate = (to: number, velocity: number, done: () => void) => {
+    stopSpring()
+    spring.current = springTo(shownRef.current, to, { velocity }, setLive, () => {
+      spring.current = null
+      done()
+      setLive(null)
+    })
+  }
+  const close = (velocity = 0) => animate(BAR, velocity, () => props.onOpen(false))
+  // Opening grows the dock up from its tab bar, toward where the user is looking.
+  const wasOpen = useRef(open)
+  useLayoutEffect(() => {
+    if (open && !wasOpen.current && !props.maximized) {
+      shownRef.current = BAR
+      setLive(BAR)
+      animate(props.height, 0, () => {})
+    }
+    wasOpen.current = open
+  }, [open])
+
+  // Drag the top edge (or focus it and use the arrow keys) to resize. The edge follows the pointer 1:1, gives
+  // way past the limits, and on release keeps the pointer's speed: a firm flick down closes the dock.
   const startResize = (e: React.PointerEvent) => {
     if (e.button !== 0) return
+    stopSpring()
+    const handle = e.currentTarget as HTMLElement
+    handle.setPointerCapture(e.pointerId)
     const startY = e.clientY
-    const startHeight = props.height
-    const move = (ev: PointerEvent) => props.onResize(clampHeight(startHeight + startY - ev.clientY))
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
+    const startHeight = shownRef.current
+    const tracker = new VelocityTracker()
+    tracker.add(startHeight)
+    setResizing(true)
+    const move = (ev: PointerEvent) => {
+      const raw = startHeight + startY - ev.clientY
+      const max = maxHeight()
+      const h = raw > max ? max + rubberband(raw - max, window.innerHeight) : raw < MIN ? MIN - rubberband(MIN - raw, window.innerHeight) : raw
+      tracker.add(raw)
+      setLive(h)
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
+    const up = () => {
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', up)
+      handle.removeEventListener('pointercancel', up)
+      setResizing(false)
+      const velocity = tracker.velocity()
+      // Decide from where the gesture was heading, not where it was let go.
+      const resting = shownRef.current + project(velocity)
+      if (resting < MIN - 60) return close(velocity)
+      const target = clampHeight(shownRef.current)
+      animate(target, velocity, () => props.onResize(target))
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', up)
+    handle.addEventListener('pointercancel', up)
   }
   const resizeKey = (e: KeyboardEvent) => {
     const step = e.key === 'ArrowUp' ? 16 : e.key === 'ArrowDown' ? -16 : 0
     if (!step) return
     e.preventDefault()
-    props.onResize(clampHeight(props.height + step))
+    stopSpring()
+    setLive(null)
+    props.onResize(clampHeight(shownRef.current + step))
   }
   // Left/Right move between the tabs, as in any tab strip.
   const tabKey = (e: KeyboardEvent) => {
@@ -183,7 +242,7 @@ export function Dock(props: {
         aria-selected={active}
         className={active ? 'active' : ''}
         title={active ? `Hide ${label.toLowerCase()}` : undefined}
-        onClick={() => (active ? props.onOpen(false) : show(id))}
+        onClick={() => (active ? close() : show(id))}
       >
         <Icon size={15} />
         {label}
@@ -194,8 +253,8 @@ export function Dock(props: {
 
   return (
     <section
-      className={`dock${open ? '' : ' collapsed'}${open && props.maximized ? ' maximized' : ''}`}
-      style={open && !props.maximized ? { height: props.height } : undefined}
+      className={`dock${open ? '' : ' collapsed'}${open && props.maximized ? ' maximized' : ''}${resizing ? ' resizing' : ''}`}
+      style={open && !props.maximized ? { height: shown } : undefined}
     >
       {open && !props.maximized && (
         <div
@@ -203,7 +262,7 @@ export function Dock(props: {
           role="separator"
           aria-orientation="horizontal"
           aria-label="Resize panel"
-          aria-valuenow={props.height}
+          aria-valuenow={Math.round(shown)}
           tabIndex={0}
           onPointerDown={startResize}
           onKeyDown={resizeKey}
@@ -237,7 +296,7 @@ export function Dock(props: {
             {terminal.actions}
           </>
         )}
-        <IconButton icon={open ? ChevronDown : ChevronUp} label={open ? 'Hide panel' : 'Show panel'} onClick={() => props.onOpen(!open)} />
+        <IconButton icon={open ? ChevronDown : ChevronUp} label={open ? 'Hide panel' : 'Show panel'} onClick={() => (open ? close() : props.onOpen(true))} />
       </div>
       {open && panel === 'activity' && <LogView lines={log} />}
       {open && panel === 'transfers' && (
