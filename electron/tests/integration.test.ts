@@ -161,7 +161,8 @@ describe.skipIf(!env.RSSH_FTP_HOST)('FTP', () => {
     b.close()
     expect(second).toEqual([])
 
-    certs.trust(env.RSSH_FTP_HOST!, Number(env.RSSH_FTP_PORT), `${fp.slice(0, -2)}00`, true) // pretend another cert was pinned
+    // Pretend another cert was pinned: change the last byte (the test cert is new each run, so it may already be 00).
+    certs.trust(env.RSSH_FTP_HOST!, Number(env.RSSH_FTP_PORT), `${fp.slice(0, -2)}${fp.endsWith('00') ? 'FF' : '00'}`, true)
     const third: PromptRequest[] = []
     await expect(withAnswer('reject', true, third).connect()).rejects.toBeInstanceOf(CancelledError)
     expect(third).toMatchObject([{ kind: 'certificate', changed: true }])
