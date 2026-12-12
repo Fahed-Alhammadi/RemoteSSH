@@ -1,96 +1,46 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeftRight,
-  CircleStop,
-  Columns2,
   Copy,
   Download,
-  Eye,
-  EyeOff,
   FilePen,
   FolderOpen,
   FolderPlus,
-  FolderSync,
-  Globe,
   HardDrive,
   KeyRound,
   Laptop,
   Maximize2,
   Minimize2,
-  Pause,
   Pencil,
-  Play,
-  Plug,
-  PlugZap,
-  Plus,
   RefreshCw,
   RotateCw,
   Server,
-  ShieldCheck,
-  ShieldOff,
   SquareTerminal,
   Trash2,
-  Unplug,
   Upload,
   X,
-  type LucideIcon,
 } from 'lucide-react'
 import type { ConnectResult } from '../shared/api'
-import { displayAddress, effectivePort, effectiveUser } from '../shared/site'
-import type {
-  AppSettings,
-  ConnectionInfo,
-  FileEntry,
-  LocalListing,
-  LogLine,
-  MenuAction,
-  PromptRequest,
-  RemoteListing,
-  SitesState,
-  TransferItem,
-} from '../shared/types'
-import { errorMessage, formatSize, RemotePath } from '../shared/util'
-import { version } from '../../package.json'
+import { displayAddress } from '../shared/site'
+import type { AppSettings, ConnectionInfo, FileEntry, LocalListing, LogLine, MenuAction, RemoteListing, SitesState } from '../shared/types'
+import { errorMessage, RemotePath } from '../shared/util'
 import { api } from './api'
-import { FilePane, type CompareMark, type DragPayload } from './components/FilePane'
-import { Dock, type DockPanel } from './components/LogQueue'
-import { logStore } from './logStore'
-import { PromptDialog } from './components/Prompts'
+import { AboutDialog } from './components/AboutDialog'
+import { CommandBar } from './components/CommandBar'
+import { FilePane, type DragPayload } from './components/FilePane'
+import { Dock } from './components/LogQueue'
+import { NotConnected, TerminalPlaceholder } from './components/Placeholders'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
 import { SiteManager } from './components/SiteManager'
-import type { TerminalRequest, TerminalStatus } from './components/TerminalView'
-import { IconButton, Modal, type MenuEntry } from './components/ui'
+import { StatusBar } from './components/StatusBar'
+import { IconButton, type MenuEntry } from './components/ui'
+import { compareListings, keepListed, subPath } from './listing'
+import { logStore } from './logStore'
+import { joinLocal, revealLabel, sep, trashName } from './platform'
+import { usePrompts } from './usePrompts'
+import { useDock } from './useDock'
+import { useQueue } from './useQueue'
 
-interface PendingPrompt {
-  key: number
-  request: PromptRequest
-  /** Dialog icon for prompts the window asks itself (the default depends on the kind). */
-  icon?: LucideIcon
-  resolve: (value: unknown) => void
-  answered?: boolean
-}
-
-let promptKey = 0
-const sep = api.platform === 'win32' ? '\\' : '/'
-const joinLocal = (dir: string, name: string) => (dir === '' ? name : dir.endsWith(sep) ? dir + name : dir + sep + name)
-const trashName = api.platform === 'win32' ? 'Recycle Bin' : 'Trash'
-
-/** Path components of `path` below `base`, or null when it is not inside `base` ("/www2" is not inside "/www"). */
-function subPath(base: string, path: string, separator: string): string[] | null {
-  if (path === base) return []
-  const prefix = base.endsWith(separator) ? base : base + separator
-  return path.startsWith(prefix) ? path.slice(prefix.length).split(separator).filter(Boolean) : null
-}
-
-/** Keeps the selected names that are still listed (a refresh of the same folder keeps the selection). */
-function keepListed(selection: Set<string>, entries: FileEntry[]): Set<string> {
-  if (!selection.size) return selection
-  const names = new Set(entries.map((e) => e.name))
-  const next = new Set([...selection].filter((n) => names.has(n)))
-  return next.size === selection.size ? selection : next
-}
-const mod = api.platform === 'darwin' ? '⌘' : 'Ctrl+'
 // xterm is large, so it loads with the first terminal.
 const TerminalView = lazy(() => import('./components/TerminalView').then((m) => ({ default: m.TerminalView })))
 
@@ -103,33 +53,15 @@ export function App() {
   const [remoteLoading, setRemoteLoading] = useState(false)
   const [localSel, setLocalSel] = useState<Set<string>>(new Set())
   const [remoteSel, setRemoteSel] = useState<Set<string>>(new Set())
-  const [queue, setQueue] = useState<Map<string, TransferItem>>(new Map())
-  const [processing, setProcessing] = useState(true)
-  const [prompts, setPrompts] = useState<PendingPrompt[]>([])
   const [dialog, setDialog] = useState<'sites' | 'settings' | 'about' | null>(null)
   const [compare, setCompare] = useState(true)
   const [syncBase, setSyncBase] = useState<{ local: string; remote: string } | null>(null)
-  const [quick, setQuick] = useState({ address: '', password: '' })
-  const [dockPanel, setDockPanel] = useState<DockPanel>('activity')
-  const [dockOpen, setDockOpen] = useState(true)
-  const [dockHeight, setDockHeight] = useState(220)
-  const [terminal, setTerminal] = useState<(TerminalRequest & { label: string }) | null>(null)
-  const [terminalStatus, setTerminalStatus] = useState<TerminalStatus>('disconnected')
-  const [terminalMax, setTerminalMax] = useState(false)
   const localLogID = useRef(0)
   /** Each listing request takes a number; a reply that is no longer the latest is dropped (fast clicking, slow servers). */
   const localSeq = useRef(0)
   const remoteSeq = useRef(0)
 
   const connected = conn.state === 'connected'
-  const terminalActive = dockOpen && dockPanel === 'terminal'
-  const setTerminalActive = (show: boolean) => {
-    if (show) {
-      setDockPanel('terminal')
-      setDockOpen(true)
-    } else if (dockPanel === 'terminal') setDockPanel('transfers')
-  }
-  const canTerminal = connected && conn.site?.serverProtocol === 'sftp'
 
   // MARK: Messages and prompts
 
@@ -138,11 +70,9 @@ export function App() {
   }, [])
   const fail = useCallback((e: unknown) => addLog('error', errorMessage(e)), [addLog])
 
-  const ask = useCallback(
-    <T,>(request: PromptRequest, icon?: LucideIcon) =>
-      new Promise<T>((resolve) => setPrompts((p) => [...p, { key: ++promptKey, request, icon, resolve: resolve as (v: unknown) => void }])),
-    [],
-  )
+  const { ask, dialog: promptDialog } = usePrompts()
+  const queue = useQueue()
+  const dock = useDock(connected && conn.site?.serverProtocol === 'sftp' ? conn.site : null, remote?.path ?? null, (m) => addLog('error', m))
 
   // The newest state, for callbacks that finish later (refresh after a slow delete, transfer-done refresh).
   const latest = useRef({ local, remote, remoteLoading, connected: conn.state === 'connected' })
@@ -172,25 +102,8 @@ export function App() {
       setCompare(s.showDirectoryComparison)
     })
     void api.homeDir().then(navigateLocal)
-    void api.queueSnapshot().then((u) => {
-      setQueue(new Map(u.upserts.map((i) => [i.id, i])))
-      setProcessing(u.processing)
-    })
     const offs = [
       api.onLog((lines) => logStore.append(lines)),
-      api.onQueue((u) => {
-        setProcessing(u.processing)
-        if (!u.upserts.length && !u.removed.length) return
-        setQueue((q) => {
-          const next = new Map(q)
-          for (const id of u.removed) next.delete(id)
-          for (const i of u.upserts) next.set(i.id, i)
-          return next
-        })
-      }),
-      api.onPrompt(({ id, request }) =>
-        setPrompts((p) => [...p, { key: ++promptKey, request, resolve: (v) => void api.answerPrompt(id, v) }]),
-      ),
       api.onConnection(setConn),
       api.onSitesChanged(setSites),
     ]
@@ -377,31 +290,6 @@ export function App() {
     api.rawCommand(cmd).then((r) => addLog('response', r)).catch(() => undefined)
   }
 
-  /** Shows the terminal; with `reuse`, a running shell changes to `dir` instead of a new one starting. */
-  const openTerminal = (dir: string | null, reuse: boolean) => {
-    if (!canTerminal || !conn.site) return addLog('error', 'The terminal needs a connection to an SFTP site.')
-    const label = `${effectiveUser(conn.site)}@${conn.site.host}`
-    // A running shell on another server is replaced rather than sent a cd.
-    const same = reuse && terminal?.label === label && terminalStatus === 'connected'
-    setTerminal((t) => ({ key: (t?.key ?? 0) + 1, dir, reuse: same, label }))
-    setTerminalActive(true)
-  }
-
-  /** Shows the terminal tab, starting a shell when none is open and the site allows one. */
-  const showTerminal = (show: boolean) => {
-    if (show && !terminal && canTerminal) openTerminal(remote?.path ?? null, false)
-    else setTerminalActive(show)
-  }
-
-  const toggleTerminal = () => showTerminal(!terminalActive)
-
-  const closeTerminal = () => {
-    setTerminal(null)
-    setTerminalActive(false)
-    setTerminalMax(false)
-    setTerminalStatus('disconnected')
-  }
-
   const toggleSync = () => {
     if (syncBase) setSyncBase(null)
     else if (connected && local && remote) setSyncBase({ local: local.path, remote: remote.path })
@@ -419,7 +307,7 @@ export function App() {
       case 'disconnect': return void api.disconnect().then(() => (setRemote(null), setSyncBase(null)))
       case 'refresh': refreshLocal(); refreshRemote(); return
       case 'customCommand': return void customCommand()
-      case 'toggleQueue': return void api.setProcessing(!processing)
+      case 'toggleQueue': return void api.setProcessing(!queue.processing)
       case 'stopAll': return void api.stopAll()
       case 'clearFinished': return void api.clearFinished()
       case 'toggleHidden':
@@ -431,14 +319,8 @@ export function App() {
         return
       case 'toggleCompare': return setCompare((c) => !c)
       case 'toggleSync': return toggleSync()
-      case 'toggleLog':
-        if (dockOpen && dockPanel === 'activity') setDockOpen(false)
-        else {
-          setDockPanel('activity')
-          setDockOpen(true)
-        }
-        return
-      case 'toggleTerminal': return toggleTerminal()
+      case 'toggleLog': return dock.toggleLog()
+      case 'toggleTerminal': return dock.toggleTerminal()
     }
   }
   useEffect(() => api.onMenu((a) => runMenu.current(a)), [])
@@ -462,40 +344,10 @@ export function App() {
 
   // MARK: Derived state
 
-  const comparison = useMemo(() => {
-    if (!compare || !connected || !local || !remote) return null
-    const l = new Map<string, CompareMark>()
-    const r = new Map<string, CompareMark>()
-    const remoteByName = new Map(remote.entries.map((e) => [e.name, e]))
-    const localNames = new Set<string>()
-    for (const le of local.entries) {
-      localNames.add(le.name)
-      const re = remoteByName.get(le.name)
-      if (!re) { l.set(le.name, 'lonely'); continue }
-      if (le.isDirectory || re.isDirectory) continue
-      if (le.size !== re.size) { l.set(le.name, 'different'); r.set(re.name, 'different'); continue }
-      // FTP listings often have minute precision.
-      if (le.modified != null && re.modified != null && Math.abs(le.modified - re.modified) > 60_000) {
-        if (le.modified > re.modified) l.set(le.name, 'newer')
-        else r.set(re.name, 'newer')
-      }
-    }
-    for (const re of remote.entries) if (!localNames.has(re.name)) r.set(re.name, 'lonely')
-    return { local: l, remote: r }
-  }, [compare, connected, local, remote])
-
-  const queueItems = useMemo(() => [...queue.values()], [queue])
-  const queueStats = useMemo(() => {
-    let pending = 0
-    let bytes = 0
-    for (const i of queueItems) {
-      if (i.status === 'queued' || i.status === 'transferring') {
-        pending++
-        bytes += Math.max(0, (i.size ?? 0) - (i.status === 'transferring' ? i.transferred : 0))
-      }
-    }
-    return { pending, bytes }
-  }, [queueItems])
+  const comparison = useMemo(
+    () => (compare && connected && local && remote ? compareListings(local.entries, remote.entries) : null),
+    [compare, connected, local, remote],
+  )
 
   const siteName = useCallback(
     (id: string) => sites.sites.find((s) => s.id === id)?.name ?? (conn.site?.id === id ? conn.site.host : 'Quickconnect'),
@@ -507,7 +359,7 @@ export function App() {
   const localMenu = (entries: FileEntry[]): MenuEntry[] => [
     { label: 'Upload', icon: Upload, disabled: !connected || !entries.length, onClick: () => local && upload(entries.map((e) => joinLocal(local.path, e.name))) },
     { label: 'Open', icon: FolderOpen, disabled: !entries.length, onClick: () => local && api.localOpen(local.path, entries.map((e) => e.name)).catch(fail) },
-    { label: api.platform === 'win32' ? 'Show in Explorer' : 'Show in File Manager', icon: HardDrive, onClick: () => local && api.localReveal(local.path, entries.map((e) => e.name)) },
+    { label: revealLabel, icon: HardDrive, onClick: () => local && api.localReveal(local.path, entries.map((e) => e.name)) },
     'separator',
     { label: 'Create Directory…', icon: FolderPlus, disabled: local?.path === '', onClick: () => void mkdir('local') },
     { label: 'Rename…', icon: Pencil, disabled: entries.length !== 1, onClick: () => void rename('local', entries[0]) },
@@ -541,11 +393,11 @@ export function App() {
     {
       label: 'Open Terminal Here',
       icon: SquareTerminal,
-      disabled: !canTerminal,
+      disabled: !dock.canTerminal,
       onClick: () => {
         if (!remote) return
         const folder = entries.length === 1 && entries[0].isDirectory ? RemotePath.join(remote.path, entries[0].name) : remote.path
-        openTerminal(folder, true)
+        dock.openTerminal(folder, true)
       },
     },
     { label: 'Refresh', icon: RefreshCw, onClick: refreshRemote },
@@ -563,11 +415,8 @@ export function App() {
 
   // MARK: Render
 
-  const prompt = prompts[0]
-  const statusSite = conn.site
-
   return (
-    <div className={`app${terminalActive && terminalMax ? ' dock-max' : ''}`}>
+    <div className={`app${dock.maximized ? ' dock-max' : ''}`}>
       <Sidebar
         sites={sites.sites}
         connection={conn}
@@ -577,48 +426,17 @@ export function App() {
       />
 
       <div className="workspace">
-        <header className="commandbar">
-          <form
-            className="address"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void connect(() => api.quickConnect(quick.address, '', quick.password, ''))
-            }}
-          >
-            <label className="address-field">
-              <Globe size={15} />
-              <input
-                aria-label="Server address"
-                placeholder="sftp://user@host:22/path"
-                value={quick.address}
-                spellCheck={false}
-                onChange={(e) => setQuick({ ...quick, address: e.target.value })}
-              />
-            </label>
-            <label className="password-field">
-              <KeyRound size={15} />
-              <input type="password" aria-label="Password" placeholder="Password" value={quick.password} onChange={(e) => setQuick({ ...quick, password: e.target.value })} />
-            </label>
-            <button type="submit" className="primary" disabled={!quick.address || conn.state === 'connecting'}>
-              <PlugZap size={15} /> Connect
-            </button>
-          </form>
-          <div className="group" aria-label="Connection">
-            <IconButton icon={RefreshCw} label="Refresh" shortcut="F5" onClick={() => runMenu.current('refresh')} />
-            <IconButton icon={RotateCw} label="Reconnect" shortcut={`${mod}R`} disabled={!conn.site || conn.state === 'connecting'} onClick={() => runMenu.current('reconnect')} />
-            <IconButton icon={Unplug} label="Disconnect" shortcut={`${mod}D`} disabled={conn.state === 'disconnected'} onClick={() => runMenu.current('disconnect')} />
-          </div>
-          <div className="group" aria-label="Queue">
-            <IconButton icon={processing ? Pause : Play} label={processing ? 'Pause queue' : 'Process queue'} shortcut={`${mod}P`} active={!processing} onClick={() => runMenu.current('toggleQueue')} />
-            <IconButton icon={CircleStop} label="Stop all transfers" tint="var(--c-red)" disabled={!queueItems.some((i) => i.status === 'transferring')} onClick={() => runMenu.current('stopAll')} />
-          </div>
-          <div className="group" aria-label="View">
-            <IconButton icon={Columns2} label="Directory comparison" active={compare} onClick={() => setCompare((c) => !c)} />
-            <IconButton icon={FolderSync} label="Synchronized browsing" active={!!syncBase} disabled={!connected} onClick={toggleSync} />
-            <IconButton icon={settings?.showHiddenFiles ? Eye : EyeOff} label="Show hidden files" active={settings?.showHiddenFiles} onClick={() => runMenu.current('toggleHidden')} />
-            <IconButton icon={SquareTerminal} label="Terminal" shortcut="Ctrl+`" active={terminalActive} onClick={toggleTerminal} />
-          </div>
-        </header>
+        <CommandBar
+          connection={conn}
+          processing={queue.processing}
+          transferring={queue.items.some((i) => i.status === 'transferring')}
+          compare={compare}
+          syncing={!!syncBase}
+          showHidden={settings?.showHiddenFiles ?? false}
+          terminalActive={dock.terminalActive}
+          onQuickConnect={(address, password) => void connect(() => api.quickConnect(address, '', password, ''))}
+          onAction={(a) => runMenu.current(a)}
+        />
 
         <main className="panes">
         <FilePane
@@ -666,83 +484,48 @@ export function App() {
           pathForFile={api.pathForFile}
           placeholder={
             connected && remote ? undefined : (
-              <div className="unavailable">
-                <div className="empty-icon">{conn.state === 'connecting' ? <RefreshCw size={26} className="spin" /> : <Plug size={26} />}</div>
-                <h3>{conn.state === 'connecting' ? 'Connecting…' : 'Not connected'}</h3>
-                <p>{conn.state === 'connecting' ? displayAddress(conn.site!) : 'Pick a site on the left, or type an address above.'}</p>
-                {conn.state === 'disconnected' && !sites.sites.length && (
-                  <button type="button" className="primary" onClick={() => setDialog('sites')}><Plus size={15} /> Add a site</button>
-                )}
-              </div>
+              <NotConnected connection={conn} hasSites={sites.sites.length > 0} onAddSite={() => setDialog('sites')} />
             )
           }
         />
         </main>
 
         <Dock
-          panel={dockPanel}
-          open={dockOpen}
-          maximized={terminalActive && terminalMax}
-          height={dockHeight}
-          onPanel={(p) => (p === 'terminal' ? showTerminal(true) : setDockPanel(p))}
-          onOpen={setDockOpen}
-          onResize={setDockHeight}
-          items={queueItems}
+          panel={dock.panel}
+          open={dock.open}
+          maximized={dock.maximized}
+          height={dock.height}
+          onPanel={dock.selectPanel}
+          onOpen={dock.setOpen}
+          onResize={dock.setHeight}
+          items={queue.items}
           siteName={siteName}
           onRemove={(ids) => void api.removeTransfers(ids)}
           onRetry={(ids) => void api.retryTransfers(ids)}
           terminal={{
-            status: terminal ? terminalStatus : null,
-            label: terminal?.label ?? '',
-            actions: terminal && (
+            status: dock.terminal ? dock.terminalStatus : null,
+            label: dock.terminal?.label ?? '',
+            actions: dock.terminal && (
               <>
-                <IconButton icon={RotateCw} label="Restart terminal" disabled={!canTerminal} onClick={() => openTerminal(terminal.dir, false)} />
-                <IconButton icon={terminalMax ? Minimize2 : Maximize2} label={terminalMax ? 'Restore' : 'Maximize'} onClick={() => setTerminalMax((m) => !m)} />
-                <IconButton icon={X} label="Close terminal" onClick={closeTerminal} />
+                <IconButton icon={RotateCw} label="Restart terminal" disabled={!dock.canTerminal} onClick={() => dock.openTerminal(dock.terminal!.dir, false)} />
+                <IconButton icon={dock.terminalMax ? Minimize2 : Maximize2} label={dock.terminalMax ? 'Restore' : 'Maximize'} onClick={dock.toggleTerminalMax} />
+                <IconButton icon={X} label="Close terminal" onClick={dock.closeTerminal} />
               </>
             ),
-            view: terminal ? (
-            <Suspense>
-              <TerminalView request={terminal} visible={terminalActive} onStatus={setTerminalStatus} />
-            </Suspense>
-          ) : (
-            terminalActive && (
-              <div className="term-panel term-empty">
-                <SquareTerminal size={24} />
-                <p>
-                  {canTerminal
-                    ? 'Open a shell on the server, in the folder you are viewing.'
-                    : connected
-                      ? 'The terminal needs an SFTP (SSH) site. FTP servers do not offer a shell.'
-                      : 'Connect to an SFTP site to open a terminal on the server.'}
-                </p>
-                {canTerminal && (
-                  <button type="button" className="primary" onClick={() => openTerminal(remote?.path ?? null, false)}>
-                    <SquareTerminal size={14} /> Open Terminal
-                  </button>
-                )}
-              </div>
-            )
-          ),
+            view: dock.terminal ? (
+              <Suspense>
+                <TerminalView request={dock.terminal} visible={dock.terminalActive} onStatus={dock.setTerminalStatus} />
+              </Suspense>
+            ) : (
+              dock.terminalActive && (
+                <TerminalPlaceholder canTerminal={dock.canTerminal} connected={connected} onOpen={() => dock.openTerminal(remote?.path ?? null, false)} />
+              )
+            ),
           }}
         />
       </div>
 
-      <footer className="statusbar">
-        <span className={`status-dot ${conn.state === 'connected' && !conn.secure ? 'insecure' : conn.state}`} aria-hidden />
-        {conn.state === 'connected' && statusSite ? (
-          <span className={conn.secure ? 'secure' : 'insecure'}>
-            {conn.secure ? <ShieldCheck size={14} /> : <ShieldOff size={14} />}
-            {statusSite.serverProtocol.toUpperCase()} · {statusSite.host}:{effectivePort(statusSite)}
-            {!conn.secure && ' · unencrypted'}
-          </span>
-        ) : (
-          <span className="muted">{conn.state === 'connecting' ? 'Connecting…' : 'Not connected'}</span>
-        )}
-        {syncBase && <span><ArrowLeftRight size={13} /> Synchronized browsing</span>}
-        <span className="spacer" />
-        <span>{processing ? '' : 'Queue paused · '}{queueStats.pending ? `${queueStats.pending} queued · ${formatSize(queueStats.bytes)}` : 'Queue empty'}</span>
-      </footer>
+      <StatusBar connection={conn} syncing={!!syncBase} processing={queue.processing} queue={queue.stats} />
 
       {dialog === 'sites' && (
         <SiteManager
@@ -768,36 +551,8 @@ export function App() {
           }}
         />
       )}
-      {dialog === 'about' && (
-        <Modal title="About RemoteSSH" onClose={() => setDialog(null)} width={380}>
-          <div className="about">
-            <img src="./icon.png" alt="" width={96} height={96} />
-            <h2>RemoteSSH</h2>
-            <p>Version {version}</p>
-            <p className="muted">SFTP, FTP and FTPS file transfer client.</p>
-            <p className="muted">Copyright (c) 2026 Fahed Alhammadi</p>
-            <p className="about-links">
-              <a href="https://fahed-alhammadi.github.io/RemoteSSH/" target="_blank" rel="noreferrer">Website</a>
-              <a href="https://github.com/Fahed-Alhammadi/RemoteSSH" target="_blank" rel="noreferrer">GitHub</a>
-            </p>
-          </div>
-        </Modal>
-      )}
-      {prompt && (
-        <PromptDialog
-          key={prompt.key}
-          request={prompt.request}
-          icon={prompt.icon}
-          done={(value) => {
-            // Answered once and removed by key, so a second answer (double click, Enter + click) cannot
-            // reach the server twice or drop the next question.
-            if (prompt.answered) return
-            prompt.answered = true
-            prompt.resolve(value)
-            setPrompts((p) => p.filter((x) => x.key !== prompt.key))
-          }}
-        />
-      )}
+      {dialog === 'about' && <AboutDialog onClose={() => setDialog(null)} />}
+      {promptDialog}
     </div>
   )
 }
