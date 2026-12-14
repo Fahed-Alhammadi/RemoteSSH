@@ -53,6 +53,14 @@
   --term-white: #c9d1d9;
   --term-bright-black: #8d9aa9;
   --term-bright-white: #f0f6fc;
+  /* Brand panel (About): the icon's ink into the accent blue, in both themes. Text on it: white 15:1 on ink,
+     secondary 9:1; the version capsule is the light accent with ink text (8:1). */
+  --brand-ink: #0e1117;
+  --brand-ink-2: #1d2430;
+  --brand-blue: #2f5fd0;
+  --brand-light: #8ab4ff;
+  --on-brand: #ffffff;
+  --on-brand-muted: rgba(255, 255, 255, 0.74);
   /* Elevation, shape, motion, type */
   --shadow-sm: 0 1px 2px rgba(20, 26, 35, 0.06);
   --shadow: 0 12px 40px rgba(20, 26, 35, 0.16), 0 2px 6px rgba(20, 26, 35, 0.08);
@@ -451,11 +459,35 @@ input[aria-invalid='true'] { border-color: var(--c-red); }
 .chmod-row { display: contents; }
 .chmod-row span { text-align: left; }
 .chmod-head { font-size: 12px; color: var(--muted); }
-.about { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 0; }
-.about h2 { margin: 8px 0 0; font-size: 18px; }
-.about p { margin: 4px 0; }
-.about .about-links { display: flex; gap: 16px; margin-top: 10px; }
-.about-links a { color: var(--accent-text); }
+.about { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 4px; }
+.about-brand { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 16px 18px; border-radius: 24px; text-align: center; color: var(--on-brand); background: linear-gradient(160deg, var(--brand-ink) 0%, var(--brand-ink-2) 58%, color-mix(in srgb, var(--brand-blue) 70%, var(--brand-ink-2)) 130%); }
+.about-motif { position: absolute; right: -24px; top: 50%; width: 200px; height: 200px; transform: translateY(-50%); fill: none; stroke: var(--on-brand); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; opacity: 0.04; pointer-events: none; }
+.about-brand img { position: relative; width: 72px; height: 72px; margin-bottom: 4px; }
+.about-brand h3 { position: relative; margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.about-tagline, .about-credit { position: relative; margin: 0; font-size: 12px; color: var(--on-brand-muted); }
+.about-version { position: relative; margin: 8px 0 6px; height: 24px; min-width: 104px; padding: 0 12px; border: none; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--brand-ink); background: var(--brand-light); cursor: pointer; }
+.about-version:hover { background: color-mix(in srgb, var(--brand-light) 88%, var(--on-brand)); }
+.about-version:focus-visible { outline: 2px solid var(--on-brand); outline-offset: 2px; }
+.about-section h4 { margin: 0 0 6px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.about-rows { display: flex; flex-direction: column; border-radius: var(--radius-lg); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; }
+.about-row { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border: none; border-radius: 0; background: none; font: inherit; color: var(--text); text-align: start; text-decoration: none; cursor: pointer; }
+.about-row + .about-row { box-shadow: inset 0 1px 0 var(--border); }
+.about-row:hover { background: var(--hover); }
+.about-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.about-row-icon { flex: none; color: var(--accent-text); }
+.about-row-title { flex: 1; }
+.about-row-detail { color: var(--muted); }
+.about-row-end { flex: none; color: var(--muted); }
+.about-footer { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
+.about-text { display: flex; flex-direction: column; gap: 12px; max-height: min(560px, calc(100vh - 160px)); }
+.about-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 4px; border: none; background: none; font: inherit; color: var(--accent-text); cursor: pointer; border-radius: var(--radius); }
+.about-back:hover { background: var(--hover); }
+.about-text p { margin: 0; }
+.about-text h3 { margin: 4px 0 6px; font-size: 13px; font-weight: 600; }
+.about-license { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface-2); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.about-text .about-license p { margin: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-contrast: more) { .about-motif { display: none; } }
 
 /* Site manager & settings */
 .site-manager { display: grid; grid-template-columns: 240px 1fr; gap: 18px; min-height: 420px; }

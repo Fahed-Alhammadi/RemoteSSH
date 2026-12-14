@@ -44,6 +44,15 @@ enum Theme {
         ]
     }
 
+    /// The About brand panel: the icon's ink into the accent blue, in both appearances. Mirrors --brand-* in CSS.
+    enum Brand {
+        static let ink = Color(nsColor: rgb(0x0E1117))
+        static let ink2 = Color(nsColor: rgb(0x1D2430))
+        static let blue = Color(nsColor: rgb(0x2F5FD0))
+        static let light = Color(nsColor: rgb(0x8AB4FF))
+        static let onBrandMuted = Color.white.opacity(0.74)
+    }
+
     /// Light, dark, or follow the system. Kept in UserDefaults (not AppSettings, whose synthesized
     /// Codable would drop older saved settings when a key is added).
     enum Appearance: String, CaseIterable, Identifiable {

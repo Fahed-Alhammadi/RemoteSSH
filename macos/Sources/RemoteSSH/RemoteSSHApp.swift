@@ -28,12 +28,19 @@ struct RemoteSSHApp: App {
         Settings {
             SettingsView().environment(model).tint(Theme.accent)
         }
+
+        Window("About RemoteSSH", id: AboutView.windowID) {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
     }
 
     @CommandsBuilder
     private var commands: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About RemoteSSH") { AboutPanel.show() }
+            AboutMenuButton()
         }
         CommandGroup(after: .appInfo) {
             CheckForUpdatesButton("Check for Updates…")

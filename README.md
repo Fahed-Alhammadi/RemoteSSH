@@ -117,10 +117,10 @@ cd macos
 
 ## Support
 
-Questions and bug reports go to [GitHub Issues](https://github.com/Fahed-Alhammadi/RemoteSSH/issues). Please leave out passwords, private keys and server addresses you don't want to make public. To report a security vulnerability, don't open an issue; follow [SECURITY.md](SECURITY.md) instead.
+*About RemoteSSH* links to the documentation, feedback, the website, the source code and the release notes of the installed version. Questions and bug reports go to [GitHub Issues](https://github.com/Fahed-Alhammadi/RemoteSSH/issues). Please leave out passwords, private keys and server addresses you don't want to make public. To report a security vulnerability, don't open an issue; follow [SECURITY.md](SECURITY.md) instead.
 
 ## License
 
-[MIT](LICENSE). Swift and npm dependencies keep their own licenses (mostly MIT or Apache-2.0).
+[MIT](LICENSE). Swift and npm dependencies keep their own licenses (mostly MIT or Apache-2.0). The app shows all of them, and its own license, under *About RemoteSSH → Legal*; they work offline.
 
 © 2026 Fahed Alhammadi. All rights reserved.
