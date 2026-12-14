@@ -30,6 +30,20 @@ mkdir -p "$APP/Contents/Frameworks"
 ditto .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/RemoteSSH"
 
+# License texts for About > Legal (Sources/RemoteSSH/Views/AboutView.swift): the app's own, and one file per
+# third-party package linked into the app. swift-argument-parser is a build-time tool dependency, not linked.
+cp ../LICENSE "$APP/Contents/Resources/LICENSE.txt"
+mkdir -p "$APP/Contents/Resources/Licenses"
+for dir in .build/checkouts/*; do
+  name=$(basename "$dir")
+  [ "$name" = swift-argument-parser ] && continue
+  file=$(find "$dir" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' \) | sort | head -1)
+  [ -n "$file" ] || { echo "No license file in $dir" >&2; exit 1; }
+  cat "$file" > "$APP/Contents/Resources/Licenses/$name.txt"
+  notice=$(find "$dir" -maxdepth 1 -type f -iname 'NOTICE*' | head -1)
+  if [ -n "$notice" ]; then printf '\n\n%s\n' "$(cat "$notice")" >> "$APP/Contents/Resources/Licenses/$name.txt"; fi
+done
+
 ICONSET=$(mktemp -d)/RemoteSSH.iconset
 mkdir -p "$ICONSET"
 cp ../assets/icon.png "$ICONSET/base.png"  # regenerate with ../scripts/make-icon.swift

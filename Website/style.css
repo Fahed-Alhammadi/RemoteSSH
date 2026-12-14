@@ -273,3 +273,18 @@ td:nth-child(2) { font-family: var(--mono); font-variant-numeric: tabular-nums; 
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Privacy page: one readable column */
+.legal { max-width: 760px; padding-block: clamp(48px, 7vw, 96px); }
+.legal h1 { font: 600 clamp(2.5rem, 5vw, 3.5rem)/1.05 var(--display); letter-spacing: -0.02em; }
+.legal .lede { margin-top: 16px; max-width: none; }
+.legal .updated { margin-top: 12px; color: var(--muted); font: 400 0.8125rem/1.4 var(--mono); }
+.legal h2 { margin-top: 56px; font-size: clamp(1.5rem, 2.4vw, 1.875rem); }
+.legal h3 { margin-top: 32px; font-weight: 600; }
+.legal p, .legal ul { margin-top: 12px; color: var(--text-2); line-height: 1.65; }
+.legal ul { padding-left: 20px; display: grid; gap: 8px; }
+.legal strong { color: var(--text); font-weight: 600; }
+.legal a:not(.button) { color: var(--accent-ink); }
+.legal .table-scroll { margin-top: 16px; }
+.legal tbody th { font-family: var(--sans); white-space: normal; color: var(--text); width: 42%; }
+.legal td:nth-child(2) { font-family: var(--sans); color: var(--text-2); }
