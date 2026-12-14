@@ -3,7 +3,7 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
-## Unreleased
+## 1.4.0 (2026-12-14)
 
 **A new About window in every app.**
 
