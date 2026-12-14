@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, Code, Globe, Library, Megaphone, MessageSquare, Scale } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, Code, Globe, Hand, Library, Megaphone, MessageSquare, Scale } from 'lucide-react'
 import { license, notices } from 'virtual:licenses'
 import { version } from '../../../package.json'
 import { Modal } from './ui'
@@ -29,6 +29,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             <Row icon={Megaphone} title="What's new" href={`${repository}/releases/tag/v${version}`} />
           </Section>
           <Section title="Legal">
+            <Row icon={Hand} title="Privacy policy" href={`${website}privacy.html`} />
             <Row icon={Scale} title="Software license" detail="MIT" onClick={() => setPage('license')} />
             <Row icon={Library} title="Third-party licenses" onClick={() => setPage('notices')} />
           </Section>

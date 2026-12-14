@@ -29,14 +29,13 @@ struct AboutView: View {
                         AboutRow(symbol: "chevron.left.forwardslash.chevron.right", title: "Source code", link: Self.repository)
                         AboutRow(symbol: "megaphone", title: "What's new", link: Self.repository.appending(path: "releases/tag/v\(Self.version)"))
                     }
-                    if Licenses.app != nil || !Licenses.thirdParty.isEmpty {
-                        AboutSection(title: "Legal") {
-                            if Licenses.app != nil {
-                                AboutRow(symbol: "building.columns", title: "Software license", detail: "MIT", page: .license)
-                            }
-                            if !Licenses.thirdParty.isEmpty {
-                                AboutRow(symbol: "books.vertical", title: "Third-party licenses", page: .notices)
-                            }
+                    AboutSection(title: "Legal") {
+                        AboutRow(symbol: "hand.raised", title: "Privacy policy", link: Self.website.appending(path: "privacy.html"))
+                        if Licenses.app != nil {
+                            AboutRow(symbol: "building.columns", title: "Software license", detail: "MIT", page: .license)
+                        }
+                        if !Licenses.thirdParty.isEmpty {
+                            AboutRow(symbol: "books.vertical", title: "Third-party licenses", page: .notices)
                         }
                     }
                     Text("© 2026 Fahed Alhammadi")
@@ -55,7 +54,7 @@ struct AboutView: View {
             }
         }
         .frame(width: 460)
-        .frame(minHeight: 700)
+        .frame(minHeight: 740)
         .tint(Theme.accent)
     }
 }

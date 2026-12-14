@@ -83,7 +83,7 @@ The macOS app is signed with a Developer ID and notarized by Apple, so it opens 
 | Windows | `%APPDATA%\RemoteSSH\` | same folder | `secrets.json`, encrypted with DPAPI |
 | Linux | `~/.config/RemoteSSH/` | same folder | `secrets.json`, encrypted using the Secret Service or KWallet |
 
-The apps contact only your servers and GitHub (to look for updates). There are no analytics.
+The apps contact only your servers and GitHub (to look for updates). There are no analytics. The [privacy page](https://fahed-alhammadi.github.io/RemoteSSH/privacy.html) has the details, for the apps and the website.
 
 ## Build from source
 
