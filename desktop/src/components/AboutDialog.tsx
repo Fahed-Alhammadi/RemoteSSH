@@ -11,12 +11,18 @@ type Page = 'about' | 'license' | 'notices'
 
 type Licenses = typeof import('virtual:licenses')
 
-/** The bundled license texts (about 400 kB), loaded from their own chunk when About opens. */
-function useLicenses(): Licenses | null {
-  const [licenses, setLicenses] = useState<Licenses | null>(null)
+/** The bundled license texts (about 400 kB), loaded from their own chunk when About opens; 'failed' if it can't be. */
+function useLicenses(): Licenses | 'failed' | null {
+  const [licenses, setLicenses] = useState<Licenses | 'failed' | null>(null)
   useEffect(() => {
     let live = true
-    void import('virtual:licenses').then((m) => live && setLicenses(m))
+    import('virtual:licenses').then(
+      (m) => live && setLicenses(m),
+      (err: unknown) => {
+        console.error('Could not load the license texts:', err)
+        if (live) setLicenses('failed')
+      },
+    )
     return () => {
       live = false
     }
@@ -24,12 +30,15 @@ function useLicenses(): Licenses | null {
   return licenses
 }
 
-/** The running app's version (tauri.conf.json, set from the release tag), or null until it is known. */
+/** The running app's version (tauri.conf.json, set from the release tag), or null until (or unless) it is known. */
 function useVersion(): string | null {
   const [version, setVersion] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    void getVersion().then((v) => live && setVersion(v))
+    getVersion().then(
+      (v) => live && setVersion(v),
+      (err: unknown) => console.error('Could not read the app version:', err),
+    )
     return () => {
       live = false
     }
@@ -69,7 +78,9 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <button type="button" className="about-back" onClick={() => setPage('about')} autoFocus>
             <ArrowLeft size={16} aria-hidden /> About RemoteSSH
           </button>
-          {!licenses ? null : page === 'license' ? (
+          {!licenses ? null : licenses === 'failed' ? (
+            <p className="muted">Could not load the license texts.</p>
+          ) : page === 'license' ? (
             <LicenseText text={licenses.license} />
           ) : (
             <>

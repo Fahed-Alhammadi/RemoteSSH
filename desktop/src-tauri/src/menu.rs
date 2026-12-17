@@ -51,6 +51,11 @@ const ZOOM_STEP: f64 = 0.1;
 /// The current page zoom (set by the View menu).
 pub struct Zoom(pub std::sync::Mutex<f64>);
 
+/// Sent with the new zoom when it changes. The renderer needs it to place files dropped from the
+/// system on WebKit (macOS, Linux), whose drop positions are taken before the page zoom (`drag.ts`).
+/// Tauri only: not part of the Electron event contract.
+pub const ZOOM_EVENT: &str = "event:zoom";
+
 /// `MenuAction` for a menu item id, when the item is one.
 pub fn action(id: &str) -> Option<MenuAction> {
     serde_json::from_value(serde_json::Value::String(id.into())).ok()
@@ -167,6 +172,9 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, id: &str) {
                 _ => 1.0,
             };
             let _ = w.set_zoom(*z);
+            if let Some(c) = app.try_state::<Controller>() {
+                c.emit(ZOOM_EVENT, serde_json::json!(*z));
+            }
         }
         "fullscreen" => {
             if let Some(w) = window {

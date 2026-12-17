@@ -151,6 +151,7 @@ body {
   font: 13px/1.45 system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
   -webkit-font-smoothing: antialiased;
   font-optical-sizing: auto;
+  -webkit-user-select: none;
   user-select: none;
   overflow: hidden;
 }
@@ -165,6 +166,7 @@ input, select, textarea {
   border-radius: var(--radius);
   padding: 0 10px;
   min-width: 0;
+  -webkit-user-select: text;
   user-select: text;
   transition: border-color var(--fast), box-shadow var(--fast);
 }
@@ -316,7 +318,7 @@ input[aria-invalid='true'] { border-color: var(--c-red); }
 .rows.drop, .row.drop { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 /* Pointer drag (drag.ts): a label follows the pointer; the cursor says whether letting go here drops. */
 .drag-preview { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 10px; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-size: 12px; box-shadow: var(--shadow-float); }
-html.dragging, html.dragging * { cursor: no-drop !important; user-select: none !important; }
+html.dragging, html.dragging * { cursor: no-drop !important; -webkit-user-select: none !important; user-select: none !important; }
 html.dragging.drop-ok, html.dragging.drop-ok * { cursor: copy !important; }
 .rows .row { margin: 0 6px; padding: 0 6px; border-radius: var(--radius); }
 .rows .row.cmp-lonely { --mark: var(--c-yellow); }
@@ -368,7 +370,7 @@ html.dragging.drop-ok, html.dragging.drop-ok * { cursor: copy !important; }
 .dock .log, .dock .queue-rows { flex: 1; min-height: 0; background: var(--surface); border-top: 1px solid var(--border); }
 
 /* Activity log */
-.log { overflow-y: auto; padding: 4px 0; font-family: var(--mono); font-size: 12px; user-select: text; }
+.log { overflow-y: auto; padding: 4px 0; font-family: var(--mono); font-size: 12px; -webkit-user-select: text; user-select: text; }
 .log-line { display: flex; align-items: center; gap: 8px; height: 20px; padding: 0 12px; white-space: nowrap; }
 .log-text { overflow: hidden; text-overflow: ellipsis; }
 .log-time { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -462,7 +464,7 @@ html.dragging.drop-ok, html.dragging.drop-ok * { cursor: copy !important; }
 .details { display: grid; gap: 6px; margin: 12px 0 0; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
 .details div { display: grid; grid-template-columns: 100px 1fr; gap: 10px; }
 .details dt { display: flex; align-items: center; gap: 4px; color: var(--muted); }
-.details dd { margin: 0; word-break: break-all; user-select: text; font-family: var(--mono); font-size: 12px; }
+.details dd { margin: 0; word-break: break-all; -webkit-user-select: text; user-select: text; font-family: var(--mono); font-size: 12px; }
 .file-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 .file-card { display: flex; flex-direction: column; gap: 3px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; min-width: 0; }
 .file-card .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }

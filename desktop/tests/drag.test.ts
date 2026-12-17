@@ -17,7 +17,25 @@ vi.mock('@tauri-apps/api/webview', () => ({
   }),
 }))
 
-const { cancelDrag, isOwnPayload, startDrag, useDropTarget, useExternalDrop } = await import('../src/drag')
+// The page zoom arrives as `event:zoom` from the View menu.
+type EventHandler = (e: { payload: unknown }) => void
+const events = vi.hoisted(() => ({ handlers: new Map<string, EventHandler[]>() }))
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: (name: string, h: EventHandler) => {
+    events.handlers.set(name, [...(events.handlers.get(name) ?? []), h])
+    return Promise.resolve(() => {})
+  },
+}))
+const platform = vi.hoisted(() => ({ name: 'win32' }))
+vi.mock('../src/api', () => ({
+  api: {
+    get platform() {
+      return platform.name
+    },
+  },
+}))
+
+const { cancelDrag, dropPointToCss, isOwnPayload, startDrag, useDropTarget, useExternalDrop } = await import('../src/drag')
 type OwnDragPayload = import('../src/drag').OwnDragPayload
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -199,13 +217,35 @@ describe('external file drop', () => {
     expect(dropped).toHaveLength(0)
   })
 
-  it('converts physical pixels to CSS pixels for hit-testing', async () => {
+  it('hit-tests in CSS pixels, with the zoom the View menu sent', async () => {
     await mount(true)
     const hit = vi.fn(() => document.getElementById('ext-inner'))
     document.elementFromPoint = hit
+    platform.name = 'linux'
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true })
-    send({ type: 'drop', paths: ['/tmp/a.txt'], position: { x: 40, y: 60 } })
-    expect(hit).toHaveBeenCalledWith(20, 30)
+    events.handlers.get('event:zoom')!.forEach((h) => h({ payload: 1.5 }))
+    send({ type: 'drop', paths: ['/tmp/a.txt'], position: { x: 30, y: 60 } })
+    expect(hit).toHaveBeenCalledWith(20, 40)
+    events.handlers.get('event:zoom')!.forEach((h) => h({ payload: 1 }))
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true })
+    platform.name = 'win32'
+  })
+})
+
+// wry 0.58 reports the drop position differently per platform (tauri-runtime-wry wraps each as-is):
+// WebView2 in physical client pixels, WKWebView in points, WebKitGTK in logical widget pixels.
+describe('dropPointToCss', () => {
+  const at = { x: 300, y: 150 }
+  it('Windows: physical pixels over devicePixelRatio, which already includes the zoom', () => {
+    expect(dropPointToCss(at, 'win32', 2, 1)).toEqual({ x: 150, y: 75 })
+    expect(dropPointToCss(at, 'win32', 2.5, 1.25)).toEqual({ x: 120, y: 60 })
+  })
+  it('macOS: points are CSS pixels at zoom 1, whatever the screen scale', () => {
+    expect(dropPointToCss(at, 'darwin', 2, 1)).toEqual({ x: 300, y: 150 })
+    expect(dropPointToCss(at, 'darwin', 2, 1.5)).toEqual({ x: 200, y: 100 })
+  })
+  it('Linux: logical pixels are CSS pixels at zoom 1, whatever the screen scale', () => {
+    expect(dropPointToCss(at, 'linux', 2, 1)).toEqual({ x: 300, y: 150 })
+    expect(dropPointToCss(at, 'linux', 1, 0.5)).toEqual({ x: 600, y: 300 })
   })
 })

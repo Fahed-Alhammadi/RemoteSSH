@@ -16,6 +16,7 @@ vi.mock('@tauri-apps/api/webview', () => ({
     },
   }),
 }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => {}) }))
 // The Tauri bridge needs the webview; FilePane only reads the platform.
 vi.mock('../src/api', () => ({ api: { platform: 'linux' } }))
 

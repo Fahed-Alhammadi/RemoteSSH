@@ -7,7 +7,9 @@
 // module and nothing in the DOM, a page or another app can hand one in. External drops carry file system paths
 // from Tauri's drag-drop event only.
 import { useEffect, useRef, type RefObject } from 'react'
+import { listen as listenEvent } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { api } from './api'
 import type { FileEntry } from './shared/types'
 
 /** What a pane drag carries: the files and the folder they are in. */
@@ -205,6 +207,9 @@ const external = new Map<Element, ExternalHolder>()
 let externalOver: ExternalHolder | null = null
 /** One listener for the window's lifetime, added when the first target registers. */
 let listening = false
+/** The page zoom set from the View menu (`event:zoom`, sent by menu.rs); 1 until it changes. */
+let pageZoom = 1
+let zoomListening = false
 
 type NativeDrop =
   | { type: 'enter'; paths: string[]; position: { x: number; y: number } }
@@ -212,10 +217,25 @@ type NativeDrop =
   | { type: 'drop'; paths: string[]; position: { x: number; y: number } }
   | { type: 'leave' }
 
-/** Tauri reports physical pixels; hit-testing works in CSS pixels. */
+/**
+ * A native drop position in CSS pixels. Tauri labels it physical, but wry 0.58 passes each platform's own
+ * coordinates through unscaled: WebView2 gives physical client pixels (`ScreenToClient`), so divide by
+ * devicePixelRatio, which there includes the page zoom; WKWebView gives points and WebKitGTK logical widget
+ * pixels, both taken before the page zoom, so divide by the zoom only.
+ */
+export function dropPointToCss(
+  position: { x: number; y: number },
+  platform: string,
+  devicePixelRatio: number,
+  zoom: number,
+): { x: number; y: number } {
+  const scale = (platform === 'win32' ? devicePixelRatio : zoom) || 1
+  return { x: position.x / scale, y: position.y / scale }
+}
+
 function externalAt(position: { x: number; y: number }): { target: ExternalHolder; at: Element } | null {
-  const scale = window.devicePixelRatio || 1
-  const el = document.elementFromPoint(position.x / scale, position.y / scale)
+  const p = dropPointToCss(position, api.platform, window.devicePixelRatio, pageZoom)
+  const el = document.elementFromPoint(p.x, p.y)
   for (let node: Element | null = el; node; node = node.parentElement) {
     const t = external.get(node)
     if (t) return t.current.accepts() ? { target: t, at: el! } : null
@@ -241,7 +261,21 @@ function onNative(e: NativeDrop) {
 function listen() {
   if (listening) return
   listening = true
-  void getCurrentWebview().onDragDropEvent((e) => onNative(e.payload as NativeDrop))
+  getCurrentWebview()
+    .onDragDropEvent((e) => onNative(e.payload as NativeDrop))
+    .catch((err: unknown) => {
+      // Try again when the next target registers.
+      listening = false
+      console.error('File drops from outside the app are unavailable:', err)
+    })
+  if (zoomListening) return
+  zoomListening = true
+  listenEvent<number>('event:zoom', (e) => {
+    if (typeof e.payload === 'number' && e.payload > 0) pageZoom = e.payload
+  }).catch((err: unknown) => {
+    zoomListening = false
+    console.error('Page zoom changes are not tracked:', err)
+  })
 }
 
 /**
