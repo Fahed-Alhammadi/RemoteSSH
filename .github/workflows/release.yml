@@ -330,7 +330,30 @@ jobs:
           "WebView2 $v"
           Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile "$env:RUNNER_TEMP\edgedriver.zip"
           Expand-Archive "$env:RUNNER_TEMP\edgedriver.zip" "$env:RUNNER_TEMP\edgedriver" -Force
-          Start-Process tauri-driver -ArgumentList '--native-driver', "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -WindowStyle Hidden
+          & "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" --version
+          New-Item $env:OUT -ItemType Directory -Force | Out-Null
+          # Diagnostics: does the app start on its own, and what does msedgedriver say when it launches it?
+          $p = Start-Process $env:APP -PassThru
+          Start-Sleep 8
+          $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          "App alone: running=$([bool]$alive) title='$($alive.MainWindowTitle)' children=$((Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object Name) -join ',')"
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          $md = Start-Process "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -ArgumentList '--port=9515', '--verbose', "--log-path=$env:OUT\msedgedriver-probe.log" -PassThru -WindowStyle Hidden
+          Start-Sleep 2
+          $caps = @{ capabilities = @{ alwaysMatch = @{ browserName = 'webview2'; 'ms:edgeOptions' = @{ binary = $env:APP; args = @(); webviewOptions = @{} } } } } | ConvertTo-Json -Depth 6
+          try {
+            $r = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:9515/session -Body $caps -ContentType 'application/json' -TimeoutSec 90
+            "Direct msedgedriver session: OK $($r.value.sessionId)"
+            Invoke-RestMethod -Method Delete -Uri "http://127.0.0.1:9515/session/$($r.value.sessionId)" | Out-Null
+          } catch { $m = "$($_.ErrorDetails.Message) $($_.Exception.Message)"; "Direct msedgedriver session: FAILED $($m.Substring(0, [Math]::Min(600, $m.Length)))" }
+          Get-ChildItem $env:LOCALAPPDATA, $env:TEMP -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object FullName
+          Stop-Process -Id $md.Id -Force -ErrorAction SilentlyContinue
+          Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Get-Content "$env:OUT\msedgedriver-probe.log" -Tail 60 -ErrorAction SilentlyContinue
+          Start-Process tauri-driver -ArgumentList '--native-driver', "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -WindowStyle Hidden `
+            -RedirectStandardOutput "$env:OUT\tauri-driver.out.txt" -RedirectStandardError "$env:OUT\tauri-driver.err.txt"
           Start-Sleep 3
       - name: Run the flows (light, every flow)
         env:
