@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Converts the project's update key (UPDATE_SIGNING_KEY, an Ed25519 private key in PEM) into the key
 // format of the Tauri updater (minisign), so the Windows and Linux app needs no second update key:
-//   node scripts/tauri-update-key.mjs [--out FILE] < keys/UPDATE_SIGNING_KEY.pem
+//   node scripts/tauri-update-key.mjs --out FILE < keys/UPDATE_SIGNING_KEY.pem
 // Writes the private key in Tauri's format (the value of TAURI_SIGNING_PRIVATE_KEY, with an empty
-// TAURI_SIGNING_PRIVATE_KEY_PASSWORD) to FILE (mode 0600) or to stdout. It never writes the private
-// key to a terminal. The matching public key (the value of plugins.updater.pubkey) goes to stderr.
-// Exits 1, writing no private key, when that public key differs from desktop/src-tauri/tauri.conf.json,
-// so a release can't ship updates that the installed apps reject.
+// TAURI_SIGNING_PRIVATE_KEY_PASSWORD; Tauri also takes the file's path there) to FILE, mode 0600.
+// The private key is never printed. In GitHub Actions it is masked first (`::add-mask::`), because
+// it differs from the UPDATE_SIGNING_KEY secret and would not be masked otherwise. The matching
+// public key (the value of plugins.updater.pubkey) goes to stderr. Exits 1, writing no private key,
+// when that public key differs from desktop/src-tauri/tauri.conf.json (TAURI_UPDATE_KEY_CONFIG
+// overrides the path, for tests), so a release can't ship updates that the installed apps reject.
 //
 // The Ed25519 key itself is unchanged, only re-wrapped. Tauri's signer only takes an encrypted
 // minisign key ("Key is not encrypted" otherwise), so the key is wrapped with scrypt and an empty
@@ -17,11 +19,13 @@
 // blake2b-256("Ed" keyid seed+pk)[32] XORed with scrypt(password, salt); public key "Ed" keyid[8]
 // pk[32]. Tauri stores both as base64 of the minisign text file.
 import { createHash, createPrivateKey, createPublicKey, randomBytes, scryptSync } from 'node:crypto';
-import { closeSync, openSync, readFileSync, writeSync } from 'node:fs';
+import { closeSync, fchmodSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const CONFIG = join(dirname(fileURLToPath(import.meta.url)), '..', 'desktop', 'src-tauri', 'tauri.conf.json');
+const CONFIG =
+  process.env.TAURI_UPDATE_KEY_CONFIG ||
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'desktop', 'src-tauri', 'tauri.conf.json');
 
 // BLAKE2b (RFC 7693) with a chosen digest length; node:crypto only has the 512-bit variant.
 const IV = [
@@ -129,36 +133,34 @@ export function tauriKeys(pem) {
 
 function main() {
   const args = process.argv.slice(2);
-  let out = null;
-  if (args[0] === '--out' && args[1] && args.length === 2) out = args[1];
-  else if (args.length) {
-    console.error('usage: tauri-update-key.mjs [--out FILE] < UPDATE_SIGNING_KEY.pem');
+  if (args.length !== 2 || args[0] !== '--out' || !args[1]) {
+    console.error('usage: tauri-update-key.mjs --out FILE < UPDATE_SIGNING_KEY.pem');
     process.exit(2);
   }
-  if (!out && process.stdout.isTTY) {
-    console.error('Refusing to print the private key to a terminal: redirect stdout or use --out FILE.');
-    process.exit(2);
-  }
+  const out = args[1];
   const pem = readFileSync(0, 'utf8');
   if (!pem.trim()) {
     console.error('No key on stdin (UPDATE_SIGNING_KEY, Ed25519 PEM).');
     process.exit(1);
   }
   const { privateKey, publicKey } = tauriKeys(pem);
+  // Before anything else is printed: GitHub only masks values it was told about.
+  if (process.env.GITHUB_ACTIONS) process.stdout.write(`::add-mask::${privateKey}\n`);
   console.error(`Public key: ${publicKey}`);
   const configured = JSON.parse(readFileSync(CONFIG, 'utf8'))?.plugins?.updater?.pubkey;
   if (configured !== publicKey) {
     console.error(`::error::UPDATE_SIGNING_KEY does not match plugins.updater.pubkey in ${CONFIG}`);
     process.exit(1);
   }
-  if (out) {
-    const fd = openSync(out, 'w', 0o600);
+  const fd = openSync(out, 'w', 0o600);
+  try {
+    // An existing file keeps its mode on open: narrow it before the key goes in.
+    fchmodSync(fd, 0o600);
     writeSync(fd, privateKey);
+  } finally {
     closeSync(fd);
-    console.error(`Wrote the private key to ${out}.`);
-  } else {
-    process.stdout.write(privateKey);
   }
+  console.error(`Wrote the private key to ${out}.`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

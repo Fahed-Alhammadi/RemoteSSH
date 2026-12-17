@@ -1,6 +1,8 @@
 // scripts/tauri-update-key.mjs: UPDATE_SIGNING_KEY (Ed25519 PEM) → Tauri's minisign key format.
 // Tested with a throwaway key; the project's key never leaves keys/.
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { generateKeyPairSync, scryptSync } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -69,12 +71,84 @@ describe('tauri-update-key', () => {
     expect(tauriKeys(pem).publicKey).toBe(keys.publicKey)
   })
 
-  it('refuses a key that does not match tauri.conf.json and prints no private key', () => {
+  /** Runs the script on a throwaway key, against a config holding `pubkey`. */
+  function run(pem: string, pubkey: string, args: string[], env: Record<string, string> = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'update-key-'))
+    const config = join(dir, 'tauri.conf.json')
+    writeFileSync(config, JSON.stringify({ plugins: { updater: { pubkey } } }))
+    const environment: NodeJS.ProcessEnv = { ...process.env, TAURI_UPDATE_KEY_CONFIG: config, ...env }
+    if (!env.GITHUB_ACTIONS) delete environment.GITHUB_ACTIONS
+    const result = spawnSync(process.execPath, [SCRIPT, ...args.map((a) => a.replace('$DIR', dir))], {
+      input: pem,
+      encoding: 'utf8',
+      env: environment,
+    })
+    return { ...result, dir }
+  }
+
+  it('needs --out and never writes the private key to stdout', async () => {
+    const { tauriKeys } = await load()
     const { pem } = throwawayKey()
-    const run = spawnSync(process.execPath, [SCRIPT], { input: pem, encoding: 'utf8' })
-    expect(run.status).toBe(1)
-    expect(run.stdout).toBe('')
-    expect(run.stderr).toContain('does not match plugins.updater.pubkey')
+    const { publicKey } = tauriKeys(pem)
+    const none = run(pem, publicKey, [])
+    expect(none.status).toBe(2)
+    expect(none.stdout).toBe('')
+    rmSync(none.dir, { recursive: true })
+
+    const ok = run(pem, publicKey, ['--out', '$DIR/key.txt'])
+    expect(ok.status).toBe(0)
+    expect(ok.stdout).toBe('')
+    expect(ok.stderr).toContain(`Public key: ${publicKey}`)
+    const written = readFileSync(join(ok.dir, 'key.txt'), 'utf8')
+    expect(ok.stderr).not.toContain(written)
+    expect(unwrap(written)[0]).toBe('untrusted comment: rsign encrypted secret key')
+    rmSync(ok.dir, { recursive: true })
+  })
+
+  it('narrows an existing --out file to mode 0600', async () => {
+    const { tauriKeys } = await load()
+    const { pem } = throwawayKey()
+    const dir = mkdtempSync(join(tmpdir(), 'update-key-'))
+    const file = join(dir, 'key.txt')
+    writeFileSync(file, 'old', { mode: 0o644 })
+    const r = run(pem, tauriKeys(pem).publicKey, ['--out', file])
+    expect(r.status).toBe(0)
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    rmSync(dir, { recursive: true })
+    rmSync(r.dir, { recursive: true })
+  })
+
+  it('masks the private key first in GitHub Actions', async () => {
+    const { tauriKeys } = await load()
+    const { pem } = throwawayKey()
+    const r = run(pem, tauriKeys(pem).publicKey, ['--out', '$DIR/key.txt'], { GITHUB_ACTIONS: 'true' })
+    expect(r.status).toBe(0)
+    const key = readFileSync(join(r.dir, 'key.txt'), 'utf8')
+    expect(r.stdout).toBe(`::add-mask::${key}\n`)
+    rmSync(r.dir, { recursive: true })
+  })
+
+  it('refuses a key that does not match tauri.conf.json and writes no private key', () => {
+    const { pem } = throwawayKey()
+    const r = run(pem, 'some other key', ['--out', '$DIR/key.txt'])
+    expect(r.status).toBe(1)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toContain('does not match plugins.updater.pubkey')
+    expect(() => statSync(join(r.dir, 'key.txt'))).toThrow()
+    rmSync(r.dir, { recursive: true })
+  })
+
+  it('refuses a key that does not match the committed tauri.conf.json', () => {
+    const { pem } = throwawayKey()
+    const dir = mkdtempSync(join(tmpdir(), 'update-key-'))
+    const env: NodeJS.ProcessEnv = { ...process.env }
+    delete env.TAURI_UPDATE_KEY_CONFIG
+    delete env.GITHUB_ACTIONS
+    const r = spawnSync(process.execPath, [SCRIPT, '--out', join(dir, 'key.txt')], { input: pem, encoding: 'utf8', env })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toBe('')
+    expect(() => statSync(join(dir, 'key.txt'))).toThrow()
+    rmSync(dir, { recursive: true })
   })
 
   it('refuses a key that is not Ed25519', async () => {

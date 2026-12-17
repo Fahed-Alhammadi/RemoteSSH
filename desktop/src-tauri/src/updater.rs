@@ -78,6 +78,16 @@ impl Updater {
     /// stay silent (errors go to the message log) unless an update is ready.
     pub async fn check(&self, manual: bool) {
         if self.busy.swap(true, Ordering::SeqCst) {
+            // A background check (or download) is running; its own questions follow.
+            if manual {
+                self.ui
+                    .tell(
+                        false,
+                        "A check for updates is already running.",
+                        "RemoteSSH will ask you when it has finished.",
+                    )
+                    .await;
+            }
             return;
         }
         let result = if self.source.can_install() {
@@ -99,7 +109,7 @@ impl Updater {
     }
 
     fn ready(&self) -> Option<String> {
-        self.ready.lock().unwrap().clone()
+        self.ready.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     async fn check_and_install(&self, manual: bool) -> Result<(), String> {
@@ -137,7 +147,7 @@ impl Updater {
             }
             return Ok(());
         }
-        *self.ready.lock().unwrap() = Some(version.clone());
+        *self.ready.lock().unwrap_or_else(|e| e.into_inner()) = Some(version.clone());
         self.offer_restart(&version).await;
         Ok(())
     }
@@ -170,7 +180,7 @@ impl Updater {
 
     /// Installs the waiting update, once. Ok(false) when there is none.
     fn install(&self, restart: bool) -> Result<bool, String> {
-        let Some(_version) = self.ready.lock().unwrap().take() else {
+        let Some(_version) = self.ready.lock().unwrap_or_else(|e| e.into_inner()).take() else {
             return Ok(false);
         };
         self.source.install(restart).map(|()| true)
@@ -226,8 +236,9 @@ impl Updater {
 }
 
 /// Background checks: `FIRST_CHECK` after start, then every `INTERVAL`, only while `enabled()`.
-/// `wake` (a settings change) makes it look again at once, so turning the switch on checks without
-/// a restart, and turning it off stops the next check. Runs until the app quits.
+/// `wake` (a settings change) makes it look again at once: turning the switch on checks without a
+/// restart if no check ran in the last 24 h (else at the usual time), and turning it off stops the
+/// next check. Runs until the app quits.
 pub async fn schedule(updater: Arc<Updater>, enabled: impl Fn() -> bool, wake: Arc<Notify>) {
     tokio::time::sleep(FIRST_CHECK).await;
     let mut last: Option<Instant> = None;
@@ -400,7 +411,8 @@ mod plugin {
                 self.builder()?
                     .version_comparator(move |current, release| {
                         if release.version > current {
-                            *seen.lock().unwrap() = Some(release.version.to_string());
+                            *seen.lock().unwrap_or_else(|e| e.into_inner()) =
+                                Some(release.version.to_string());
                         }
                         false
                     })
@@ -409,7 +421,7 @@ mod plugin {
                     .check()
                     .await
                     .map_err(describe)?;
-                return Ok(latest.lock().unwrap().take());
+                return Ok(latest.lock().unwrap_or_else(|e| e.into_inner()).take());
             }
             let update = self
                 .builder()?
@@ -419,7 +431,7 @@ mod plugin {
                 .await
                 .map_err(describe)?;
             let version = update.as_ref().map(|u| u.version.clone());
-            *self.found.lock().unwrap() = update;
+            *self.found.lock().unwrap_or_else(|e| e.into_inner()) = update;
             Ok(version)
         }
 
@@ -427,7 +439,7 @@ mod plugin {
             let update = self
                 .found
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
                 .clone()
                 .ok_or("No update was found.")?;
             let mut received = 0u64;
@@ -448,7 +460,7 @@ mod plugin {
             self.progress(ProgressBarStatus::None, None);
             // `download` verified the signature: unsigned bytes never get here.
             let bytes = result.map_err(describe)?;
-            *self.downloaded.lock().unwrap() = Some((update, bytes));
+            *self.downloaded.lock().unwrap_or_else(|e| e.into_inner()) = Some((update, bytes));
             Ok(())
         }
 
@@ -456,7 +468,7 @@ mod plugin {
             let (update, bytes) = self
                 .downloaded
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
                 .take()
                 .ok_or("No update was downloaded.")?;
             // `install` verifies the bytes again before it changes anything.
@@ -814,11 +826,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_check_while_one_runs_is_ignored() {
-        let (source, _ui, updater) = setup(newer(), FakeUi::answering(&[false]));
+    async fn a_check_while_one_runs_says_so_when_manual() {
+        let (source, ui, updater) = setup(newer(), FakeUi::default());
         updater.busy.store(true, Ordering::SeqCst);
+        updater.check(false).await;
+        assert!(ui.told.lock().unwrap().is_empty());
         updater.check(true).await;
         assert_eq!(source.checks.load(Ordering::SeqCst), 0);
+        let told = ui.told.lock().unwrap().clone();
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].1, "A check for updates is already running.");
+        assert!(!told[0].0);
     }
 
     /// The public key in tauri.conf.json is the project's update key: it accepts a file signed by
