@@ -343,15 +343,34 @@ jobs:
           $md = Start-Process "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -ArgumentList '--port=9515', '--verbose', "--log-path=$env:OUT\msedgedriver-probe.log" -PassThru -WindowStyle Hidden
           Start-Sleep 2
           $caps = @{ capabilities = @{ alwaysMatch = @{ browserName = 'webview2'; 'ms:edgeOptions' = @{ binary = $env:APP; args = @(); webviewOptions = @{} } } } } | ConvertTo-Json -Depth 6
-          try {
-            $r = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:9515/session -Body $caps -ContentType 'application/json' -TimeoutSec 90
-            "Direct msedgedriver session: OK $($r.value.sessionId)"
-            Invoke-RestMethod -Method Delete -Uri "http://127.0.0.1:9515/session/$($r.value.sessionId)" | Out-Null
-          } catch { $m = "$($_.ErrorDetails.Message) $($_.Exception.Message)"; "Direct msedgedriver session: FAILED $($m.Substring(0, [Math]::Min(600, $m.Length)))" }
-          Get-ChildItem $env:LOCALAPPDATA, $env:TEMP -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $job = Start-Job { param($c) try { (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:9515/session -Body $c -ContentType 'application/json' -TimeoutSec 90).value.sessionId } catch { "FAILED $($_.ErrorDetails.Message)" } } -ArgumentList $caps
+          Start-Sleep 20
+          $browser = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' }
+          foreach ($b in $browser) {
+            "WebView2 browser process: $($b.CommandLine)"
+            if ($b.CommandLine -match '--user-data-dir="?([^" ]+)') {
+              $udd = $Matches[1]; "user-data-dir $udd; DevToolsActivePort: $(Test-Path "$udd\DevToolsActivePort")"
+              Get-ChildItem $udd -ErrorAction SilentlyContinue | ForEach-Object Name
+            }
+          }
+          $res = Receive-Job $job -Wait -AutoRemoveJob
+          "Direct msedgedriver session: $($res.ToString().Substring(0, [Math]::Min(300, $res.ToString().Length)))"
+          if ($res -notlike 'FAILED*') { Invoke-RestMethod -Method Delete -Uri "http://127.0.0.1:9515/session/$res" | Out-Null }
+          Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          # The same switches by hand, with a known port and data folder.
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9229'
+          $env:WEBVIEW2_USER_DATA_FOLDER = "$env:RUNNER_TEMP\wv2-probe"
+          $p2 = Start-Process $env:APP -PassThru
+          Start-Sleep 10
+          Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:WEBVIEW2_USER_DATA_FOLDER
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { "Manual browser process: $($_.CommandLine)" }
+          "Manual: DevToolsActivePort in probe folder: $(Test-Path "$env:RUNNER_TEMP\wv2-probe\EBWebView\DevToolsActivePort") / $(Test-Path "$env:RUNNER_TEMP\wv2-probe\DevToolsActivePort")"
+          try { "Manual: /json/version -> $((Invoke-RestMethod http://127.0.0.1:9229/json/version -TimeoutSec 5).Browser)" } catch { "Manual: port 9229 not answering" }
+          Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
+          Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Stop-Process -Id $md.Id -Force -ErrorAction SilentlyContinue
           Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Get-Content "$env:OUT\msedgedriver-probe.log" -Tail 60 -ErrorAction SilentlyContinue
+          Get-Content "$env:OUT\msedgedriver-probe.log" -Tail 8 -ErrorAction SilentlyContinue
           Start-Process tauri-driver -ArgumentList '--native-driver', "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -WindowStyle Hidden `
             -RedirectStandardOutput "$env:OUT\tauri-driver.out.txt" -RedirectStandardError "$env:OUT\tauri-driver.err.txt"
           Start-Sleep 3
