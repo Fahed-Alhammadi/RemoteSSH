@@ -23,7 +23,8 @@ beforeAll(async () => {
       .join('\n')
   css = read('.css')
   js = read('.js')
-}, 120_000)
+  // A cold runner also fetches crates and runs cargo-about for the license notices (several minutes on Windows).
+}, 600_000)
 
 afterAll(() => {
   if (out) rmSync(out, { recursive: true, force: true })
