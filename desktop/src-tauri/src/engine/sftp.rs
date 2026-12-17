@@ -12,8 +12,8 @@
 
 use super::ppk;
 use super::session::{
-    ask_password, ask_text, ask_trust, CancellationToken, RemoteSession, RemoteStat, Result,
-    SessionContext, SessionError, Throttle,
+    ask_password, ask_text, ask_trust, extend_capped, CancellationToken, RemoteSession, RemoteStat,
+    Result, SessionContext, SessionError, Throttle, MAX_LIST_ENTRIES,
 };
 use crate::site::{effective_port, effective_user};
 use crate::store::known_hosts::{describe_host_key, HostKeyStatus};
@@ -946,7 +946,11 @@ impl RemoteSession for SftpSession {
         let mut files = Vec::new();
         let result = loop {
             match sftp.readdir(&handle).await {
-                Ok(name) => files.extend(name.files),
+                Ok(name) => {
+                    if let Err(e) = extend_capped(&mut files, name.files, MAX_LIST_ENTRIES) {
+                        break Err(e);
+                    }
+                }
                 Err(e) if is_status(&e, StatusCode::Eof) => break Ok(()),
                 Err(e) => break Err(sftp_error(e)),
             }

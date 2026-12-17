@@ -26,8 +26,8 @@
 
 use super::ftp_list::{parse_mlsd, parse_mlsd_time, parse_unix_list};
 use super::session::{
-    ask_trust, CancellationToken, RemoteSession, RemoteStat, Result, SessionContext, SessionError,
-    Throttle,
+    ask_trust, too_many_entries, CancellationToken, RemoteSession, RemoteStat, Result,
+    SessionContext, SessionError, Throttle, MAX_LIST_ENTRIES,
 };
 use super::sftp::pace;
 use crate::site::{effective_port, effective_user};
@@ -71,6 +71,8 @@ const MAX_REPLY_BYTES: usize = 1024 * 1024;
 /// stops a server that streams replies nobody asked for.
 const REPLY_QUEUE: usize = 32;
 const CHUNK: usize = 64 * 1024;
+/// Most bytes of one LIST/MLSD data stream (far beyond any real folder's listing).
+const MAX_LIST_BYTES: usize = 512 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------------------------
 // Certificates
@@ -550,6 +552,41 @@ async fn read_reply<R: AsyncBufRead + Unpin>(r: &mut R) -> io::Result<Reply> {
         code,
         text: lines.join("\n"),
     })
+}
+
+/// Adds a chunk of a listing's data stream, refusing to go past `max` bytes.
+fn append_listing(bytes: &mut Vec<u8>, chunk: &[u8], max: usize) -> Result<()> {
+    if bytes.len().saturating_add(chunk.len()) > max {
+        return Err(SessionError::Permanent(format!(
+            "The folder listing is too large (more than {} MiB); it cannot be shown.",
+            max / (1024 * 1024)
+        )));
+    }
+    bytes.extend_from_slice(chunk);
+    Ok(())
+}
+
+/// A listing's lines as entries ("." and ".." left out), at most `max` of them.
+fn parse_listing(bytes: &[u8], mlsd: bool, now: i64, max: usize) -> Result<Vec<FileEntry>> {
+    let mut entries = Vec::new();
+    for line in bytes.split(|b| *b == b'\n') {
+        let line = String::from_utf8_lossy(line.strip_suffix(b"\r").unwrap_or(line));
+        let entry = if mlsd {
+            parse_mlsd(&line)
+        } else {
+            parse_unix_list(&line, now)
+        };
+        match entry {
+            Some(e) if e.name != "." && e.name != ".." => {
+                if entries.len() >= max {
+                    return Err(too_many_entries());
+                }
+                entries.push(e);
+            }
+            _ => {}
+        }
+    }
+    Ok(entries)
 }
 
 /// "229 Entering Extended Passive Mode (|||6446|)" → 6446.
@@ -1303,26 +1340,18 @@ impl FtpSession {
                 if n == 0 {
                     break;
                 }
-                bytes.extend_from_slice(&buf[..n]);
+                if let Err(e) = append_listing(&mut bytes, &buf[..n], MAX_LIST_BYTES) {
+                    // The server is still sending and its final reply would come out of step.
+                    self.shut();
+                    return Err(e);
+                }
             }
             drop(data);
             self.finish(control).await?;
             if *mode != LIST_UNKNOWN {
                 self.list_mode.store(*mode, Ordering::SeqCst);
             }
-            let entries = bytes
-                .split(|b| *b == b'\n')
-                .map(|l| String::from_utf8_lossy(l.strip_suffix(b"\r").unwrap_or(l)).into_owned())
-                .filter_map(|l| {
-                    if self.mlsd {
-                        parse_mlsd(&l)
-                    } else {
-                        parse_unix_list(&l, now)
-                    }
-                })
-                .filter(|e| e.name != "." && e.name != "..")
-                .collect();
-            return Ok(entries);
+            return parse_listing(&bytes, self.mlsd, now, MAX_LIST_ENTRIES);
         }
         Err(last_error.unwrap_or_else(closed_error))
     }
@@ -1950,6 +1979,29 @@ mod tests {
         );
         let mut bad = BufReader::new(&b"hello\r\n"[..]);
         assert!(read_reply(&mut bad).await.is_err());
+    }
+
+    #[test]
+    fn listings_stop_at_the_byte_and_entry_caps() {
+        let mut bytes = Vec::new();
+        append_listing(&mut bytes, b"0123456789", 16).unwrap();
+        let err = append_listing(&mut bytes, b"0123456789", 16).unwrap_err();
+        assert!(err.is_permanent());
+        assert!(err.to_string().contains("too large"), "{err}");
+        assert!(bytes.len() <= 16);
+
+        let listing = b"type=file; a\r\ntype=cdir; .\r\ntype=file; b\r\ntype=file; c\r\n";
+        assert_eq!(parse_listing(listing, true, 0, 3).unwrap().len(), 3);
+        let err = parse_listing(listing, true, 0, 2).unwrap_err();
+        assert!(err.to_string().contains("too large to list"), "{err}");
+        // Twenty thousand entries stay well inside the caps and parse quickly.
+        let big: Vec<u8> = (0..20_000)
+            .flat_map(|i| format!("type=file;size=1; f{i}\r\n").into_bytes())
+            .collect();
+        let start = std::time::Instant::now();
+        let parsed = parse_listing(&big, true, 0, MAX_LIST_ENTRIES).unwrap();
+        assert_eq!(parsed.len(), 20_000);
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
 
     #[tokio::test]
