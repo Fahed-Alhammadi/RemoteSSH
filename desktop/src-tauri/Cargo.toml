@@ -6,7 +6,7 @@ authors = ["Fahed Alhammadi"]
 license = "MIT"
 repository = "https://github.com/Fahed-Alhammadi/RemoteSSH"
 edition = "2021"
-rust-version = "1.87"
+rust-version = "1.89"
 
 [lib]
 name = "remotessh_lib"
@@ -31,9 +31,12 @@ sha2 = "0.11"
 base64 = "0.23.1"
 chrono = "0.4.46"
 thiserror = "2.0.21"
-tokio = { version = "1.53.4", features = ["rt", "time", "sync", "macros", "test-util"] }
+tokio = { version = "1.53.4", features = ["rt", "time", "sync", "macros", "test-util", "rt-multi-thread", "net", "fs", "io-util"] }
 async-trait = "0.1.92"
 tokio-util = "0.7.19"
+russh = "0.66.2"
+russh-sftp = "4.0.0"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 
 [profile.release]
 codegen-units = 1
