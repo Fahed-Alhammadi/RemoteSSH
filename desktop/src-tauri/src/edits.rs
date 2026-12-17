@@ -58,6 +58,19 @@ fn remove_dir(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Creates `dir` readable only by the user (mode 0700 on Unix; Windows keeps the user-only ACL
+/// of the user's temporary folder).
+#[cfg(unix)]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o700).create(dir)
+}
+
+#[cfg(not(unix))]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir(dir)
+}
+
 impl EditWatcher {
     /// Needs a Tokio runtime (the current one, else Tauri's).
     pub fn new(prompter: Arc<dyn Prompter>, on_change: OnChange) -> Self {
@@ -78,10 +91,7 @@ impl EditWatcher {
         loop {
             let id = uuid::Uuid::new_v4().simple().to_string();
             let dir = base.join(format!("remotessh-edit-{}", &id[..12]));
-            let mut builder = std::fs::DirBuilder::new();
-            #[cfg(unix)]
-            std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-            match builder.create(&dir) {
+            match create_private_dir(&dir) {
                 Ok(()) => {
                     self.inner.lock().temp_dirs.insert(dir.clone());
                     return Ok(dir);

@@ -864,8 +864,12 @@ mod fake {
                 }
                 _ => status(id, 8),
             };
-            stream.write_u32(reply.len() as u32).await?;
-            stream.write_all(&reply).await?;
+            // One write per reply, length included, as OpenSSH's sftp-server does. Two writes
+            // become two SSH packets; with Nagle on, the second waits for the client's ACK of the
+            // first, which Linux delays by 40 ms (every READDIR then took ~43 ms on CI).
+            let mut framed = Vec::with_capacity(4 + reply.len());
+            put_str(&mut framed, &reply);
+            stream.write_all(&framed).await?;
             stream.flush().await?;
         }
     }
@@ -995,6 +999,8 @@ mod fake {
         let server_log = log.clone();
         tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
+                // Like russh's own `Config::nodelay`, which `run_stream` does not apply.
+                let _ = socket.set_nodelay(true);
                 let handler = Server {
                     script: script.clone(),
                     round: 0,
