@@ -3,7 +3,9 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
-## Unreleased
+## 2.0.1 (2026-12-17)
+
+**Dependency updates: a newer Sparkle updater on the Mac.**
 
 - macOS: Sparkle, the updater, is updated to 2.11.0.
 - Release workflow: `softprops/action-gh-release` is updated to 3.0.6.
