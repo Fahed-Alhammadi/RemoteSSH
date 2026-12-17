@@ -13,6 +13,7 @@ name: Release
 # - macos: the native Mac app, Developer ID signed and notarized (MACOS_CERTIFICATE_P12 / _PASSWORD, APPLE_API_*),
 #   and appcast.xml, the Sparkle feed signed with the same UPDATE_SIGNING_KEY.
 # - release: publishes the installers, latest.json, the Mac zip and appcast.xml.
+# - e2e-windows (manual runs only): installs the Windows x64 installer and runs desktop/e2e/ against local servers.
 # "Run workflow" (manual) is a dry run at the version in desktop/package.json: the same builds, signed with a
 # throwaway key, and latest.json written, all kept on the run as artifacts. No environment, no secrets, no release.
 on:
@@ -210,6 +211,148 @@ jobs:
           name: desktop-signed
           path: ${{ runner.temp }}/packages
           if-no-files-found: error
+
+  # Dry runs only ("Run workflow"): installs this run's Windows x64 installer and drives the installed app through
+  # tauri-driver + msedgedriver against throwaway local servers (Windows OpenSSH server with a demo user,
+  # pyftpdlib with explicit TLS; flows in desktop/e2e/). Uploads screenshots and a seen / failed list as the
+  # e2e-windows artifact. Never runs on a tag, and the release job does not wait for it.
+  e2e-windows:
+    name: Windows x64 end-to-end (installed package)
+    if: github.event_name == 'workflow_dispatch'
+    needs: [desktop, sign]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      OUT: ${{ github.workspace }}\e2e-out
+      LOCAL_DIR: C:\Users\alex\Projects\acme-website
+      REMOTE_DIR: /C:/Users/alex/public_html
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-windows-x64
+          path: ${{ runner.temp }}\packages
+      - name: WebView2 before install
+        run: |
+          $k = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $v = (Get-ItemProperty $k -ErrorAction SilentlyContinue).pv
+          "WebView2 runtime before install: $(if ($v) { $v } else { 'not installed' })"
+          "WEBVIEW2_VERSION=$v" >> $env:GITHUB_ENV
+      - name: Install RemoteSSH (NSIS, per-user, silent)
+        run: |
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\packages" -Filter 'RemoteSSH_*_x64-setup.exe' | Select-Object -First 1
+          "Installer: $($setup.Name) $($setup.Length) bytes"
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $dir = "$env:LOCALAPPDATA\RemoteSSH"
+          Get-ChildItem $dir | Format-Table Name, Length
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object Name -notmatch 'uninstall' | Select-Object -First 1
+          if (-not $exe) { throw 'RemoteSSH.exe not found under LOCALAPPDATA (per-user install)' }
+          "APP=$($exe.FullName)" >> $env:GITHUB_ENV
+          Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall |
+            Get-ItemProperty | Where-Object DisplayName -like 'RemoteSSH*' |
+            Format-List DisplayName, DisplayVersion, Publisher, InstallLocation
+      - name: Demo SFTP server (OpenSSH, user alex, PowerShell shell)
+        run: |
+          $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -First 1
+          if ($cap.State -ne 'Installed') { Add-WindowsCapability -Online -Name $cap.Name | Out-Null }
+          New-Item HKLM:\SOFTWARE\OpenSSH -Force | Out-Null
+          New-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -Force -PropertyType String `
+            -Value "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" | Out-Null
+          # A throwaway password for a throwaway user on a throwaway runner, masked in the log.
+          $pw = 'Demo-' + [guid]::NewGuid().ToString('N').Substring(0, 16) + '!'
+          "::add-mask::$pw"
+          net user alex $pw /add | Out-Null
+          "SSH_PW=$pw" >> $env:GITHUB_ENV
+          Start-Service sshd
+          # One login creates C:\Users\alex (the profile) before the demo files go in.
+          python -m pip install --quiet paramiko
+          $env:SSH_PW = $pw
+          python -I -c "import os, paramiko; c = paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy()); c.connect('127.0.0.1', username='alex', password=os.environ['SSH_PW'], look_for_keys=False, allow_agent=False); print(c.exec_command('whoami')[1].read().decode().strip()); c.close()"
+          if (-not (Test-Path C:\Users\alex)) { throw 'the profile C:\Users\alex was not created' }
+          python -I desktop/e2e/demo_site.py C:\Users\alex\public_html remote
+          New-Item C:\Users\alex\logs -ItemType Directory -Force | Out-Null
+          @(
+            '203.0.113.7 - - [17/Dec/2026:08:58:02 +0000] "GET /pricing.html HTTP/1.1" 200 10702',
+            '203.0.113.24 - - [17/Dec/2026:08:58:40 +0000] "GET /index.html HTTP/1.1" 200 13489',
+            '198.51.100.9 - - [17/Dec/2026:08:59:13 +0000] "GET /contact.html HTTP/1.1" 200 6081'
+          ) | Set-Content C:\Users\alex\logs\access.log
+          icacls C:\Users\alex /grant 'alex:(OI)(CI)F' /T /Q | Out-Null
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 demo`n127.0.0.1 files.demo"
+          python -I desktop/e2e/demo_site.py $env:LOCAL_DIR local
+      - name: Test FTP server (explicit TLS, self-signed)
+        run: |
+          python -m pip install --quiet pyftpdlib pyopenssl
+          $w = "$env:RUNNER_TEMP\ftp"
+          New-Item "$w\root" -ItemType Directory -Force | Out-Null
+          python -I desktop/e2e/demo_site.py "$w\root" remote
+          python -I -c @"
+          import datetime, sys
+          from cryptography import x509
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import rsa
+          from cryptography.x509.oid import NameOID
+          key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+          name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'localhost')])
+          now = datetime.datetime.now(datetime.timezone.utc)
+          cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                  .serial_number(x509.random_serial_number()).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
+                  .sign(key, hashes.SHA256()))
+          open(sys.argv[1], 'wb').write(cert.public_bytes(serialization.Encoding.PEM))
+          open(sys.argv[2], 'wb').write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
+          "@ "$w\ftp.crt" "$w\ftp.key"
+          Start-Process python -ArgumentList '-I', 'scripts/test-ftpserver.py', "$w\root", "$w\ftp.crt", "$w\ftp.key" -WindowStyle Hidden
+      - name: tauri-driver and a matching msedgedriver
+        run: |
+          cargo install tauri-driver --version 2.2.0 --locked
+          $v = $env:WEBVIEW2_VERSION
+          if (-not $v) {
+            $v = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+          }
+          "WebView2 $v"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile "$env:RUNNER_TEMP\edgedriver.zip"
+          Expand-Archive "$env:RUNNER_TEMP\edgedriver.zip" "$env:RUNNER_TEMP\edgedriver" -Force
+          Start-Process tauri-driver -ArgumentList '--native-driver', "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -WindowStyle Hidden
+          Start-Sleep 3
+      - name: Run the flows (light, every flow)
+        env:
+          THEME: light
+          FULL: '1'
+        run: |
+          python -I desktop/e2e/seed_data.py "$env:APPDATA\app.remotessh.RemoteSSH" light $env:LOCAL_DIR $env:REMOTE_DIR demo 22 -
+          python -I desktop/e2e/windows_flow.py
+      - name: Screenshots (dark)
+        env:
+          THEME: dark
+          FULL: '0'
+        run: |
+          # Fresh certificate prompt and demo files; the trusted host key and the saved password stay.
+          Remove-Item "$env:APPDATA\app.remotessh.RemoteSSH\certificates.json", "$env:APPDATA\app.remotessh.RemoteSSH\tls-hosts.json" -ErrorAction SilentlyContinue
+          Remove-Item $env:LOCAL_DIR -Recurse -Force
+          python -I desktop/e2e/demo_site.py $env:LOCAL_DIR local
+          Remove-Item C:\Users\alex\public_html -Recurse -Force
+          python -I desktop/e2e/demo_site.py C:\Users\alex\public_html remote
+          python -I desktop/e2e/seed_data.py "$env:APPDATA\app.remotessh.RemoteSSH" dark $env:LOCAL_DIR $env:REMOTE_DIR demo 22 -
+          python -I desktop/e2e/windows_flow.py
+      - name: WebView2 after install
+        if: always()
+        run: |
+          $v = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+          "WebView2 runtime after install: $v (before: $env:WEBVIEW2_VERSION)"
+          New-Item $env:OUT -ItemType Directory -Force | Out-Null
+          "before=$env:WEBVIEW2_VERSION after=$v" | Set-Content "$env:OUT\webview2.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-windows
+          path: ${{ github.workspace }}\e2e-out
+          if-no-files-found: warn
 
   macos:
     name: Build macOS

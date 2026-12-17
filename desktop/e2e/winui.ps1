@@ -1,4 +1,4 @@
-# Native Windows input for the end-to-end run (desktop-e2e.yml): things WebDriver cannot reach.
+# Native Windows input for the end-to-end run (release.yml, job e2e-windows): things WebDriver cannot reach.
 #   winui.ps1 menu "Help" "About RemoteSSH"   opens a menu item of the RemoteSSH window (UI Automation)
 #   winui.ps1 keys "^="                       sends keys to the RemoteSSH window (SendKeys syntax)
 #   winui.ps1 screen <file.png>               saves the whole screen

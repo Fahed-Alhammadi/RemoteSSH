@@ -1,10 +1,10 @@
-"""End-to-end run of the installed RemoteSSH on a Windows CI runner (desktop-e2e.yml), through tauri-driver.
+"""End-to-end run of the installed RemoteSSH on a Windows CI runner (release.yml, job e2e-windows), through tauri-driver.
 
 Env: APP (RemoteSSH.exe), SSH_PW (the throwaway demo user's password), OUT (folder for screenshots and
-results.json), THEME (light|dark), FULL (1 = every flow, 0 = screenshots only), LOCAL_DIR, REMOTE_DIR,
-ICON (assets/icon.png). Every flow is recorded as seen / FAILED in results-<theme>.json; one failure does not
+results.json), THEME (light|dark), FULL (1 = every flow, 0 = screenshots only), LOCAL_DIR, REMOTE_DIR.
+Every flow is recorded as seen / FAILED in results-<theme>.json; one failure does not
 stop the others."""
-import base64, glob, json, os, subprocess, sys, time, traceback
+import glob, json, os, subprocess, sys, time, traceback
 
 sys.path.insert(0, os.path.dirname(__file__))
 import wd  # noqa: E402
@@ -126,12 +126,8 @@ for _ in range(3):  # aim for a 1280 x 800 page; the window frame and menu bar a
     time.sleep(0.5)
 R['viewport'] = wd.js('return [innerWidth, innerHeight, devicePixelRatio]')
 R['screen'] = ps('screen', os.path.join(OUT, f'_screen-start-{THEME}.png'))
-icon = base64.b64encode(open(os.environ['ICON'], 'rb').read()).decode()
-# Stand-in for ./icon.png while the build does not ship it (only replaces an image that failed to load).
-wd.js("""const u = 'data:image/png;base64,' + arguments[0];
-  const fix = () => document.querySelectorAll('img[src="./icon.png"]').forEach(i => { if (i.complete && !i.naturalWidth) i.src = u });
-  fix(); new MutationObserver(fix).observe(document.body, {subtree: true, childList: true})""", icon)
-R['icon.png loads'] = wd.js("const i=document.querySelector('.sidebar-brand img'); return i.getAttribute('src') === './icon.png' && i.naturalWidth > 0")
+# The packaged app ships ./icon.png (sidebar logo, About); no stand-in, so a missing file shows here.
+R['icon.png loads'] = wd.js("const i=document.querySelector('.sidebar-brand img'); return i.getAttribute('src') === './icon.png' && i.complete && i.naturalWidth > 0")
 
 
 @step('keyring save (Site Manager password, Credential Manager)')
