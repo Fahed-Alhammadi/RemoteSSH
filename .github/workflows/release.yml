@@ -273,6 +273,9 @@ jobs:
           New-LocalUser -Name alex -Password (ConvertTo-SecureString $pw -AsPlainText -Force) `
             -PasswordNeverExpires -AccountNeverExpires | Out-Null
           Add-LocalGroupMember -Group Users -Member alex -ErrorAction SilentlyContinue
+          # The runner's sshd_config has `AllowGroups administrators "openssh users"`.
+          if (-not (Get-LocalGroup 'OpenSSH Users' -ErrorAction SilentlyContinue)) { New-LocalGroup 'OpenSSH Users' | Out-Null }
+          Add-LocalGroupMember -Group 'OpenSSH Users' -Member alex
           "SSH_PW=$pw" >> $env:GITHUB_ENV
           Start-Service sshd
           # One login creates C:\Users\alex (the profile) before the demo files go in.
