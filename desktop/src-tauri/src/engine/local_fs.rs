@@ -614,7 +614,8 @@ mod tests {
         let l = list_local(t.path(), false).unwrap();
         let took = start.elapsed();
         assert_eq!(l.entries.len(), 20_000);
-        assert!(took < std::time::Duration::from_secs(1), "{took:?}");
+        // A shared CI runner (Windows: NTFS + Defender) takes about 1 s; 3 s still catches anything quadratic.
+        assert!(took < std::time::Duration::from_secs(3), "{took:?}");
     }
 
     #[test]
