@@ -556,7 +556,7 @@ impl SftpSession {
                     let n = data.data.len();
                     done += n as u64;
                     progress(done);
-                    throttle.consume(n).await;
+                    pace(&mut throttle, n, cancel).await?;
                     if n < chunk as usize {
                         // A short read: the requests after it start at the wrong offset.
                         in_flight = FuturesOrdered::new();
@@ -607,7 +607,7 @@ impl SftpSession {
                 let n = data.len();
                 in_flight.push(write(next, data));
                 next += n as u64;
-                throttle.consume(n).await;
+                pace(&mut throttle, n, cancel).await?;
             }
             let acked = tokio::select! {
                 _ = cancel.cancelled() => return Err(SessionError::cancelled()),
@@ -636,6 +636,15 @@ impl SftpSession {
             });
         }
         Ok(())
+    }
+}
+
+/// The bandwidth limit's pause, cut short by a cancel (at low limits one chunk can wait a
+/// minute, and Stop must answer at once).
+async fn pace(throttle: &mut Throttle, n: usize, cancel: &CancellationToken) -> Result<()> {
+    tokio::select! {
+        _ = cancel.cancelled() => Err(SessionError::cancelled()),
+        _ = throttle.consume(n) => Ok(()),
     }
 }
 

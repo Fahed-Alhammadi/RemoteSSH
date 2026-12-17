@@ -835,6 +835,20 @@ mod fake {
                     p
                 }
                 12 => status(id, 1),
+                // OPEN: any file; READ: endless 64 KiB of zeros; WRITE: accepted.
+                3 => {
+                    let mut p = vec![102];
+                    put_u32(&mut p, id);
+                    put_str(&mut p, b"file");
+                    p
+                }
+                5 => {
+                    let mut p = vec![103];
+                    put_u32(&mut p, id);
+                    put_str(&mut p, &[0u8; 64 * 1024]);
+                    p
+                }
+                6 => status(id, 0),
                 4 => status(id, 0),
                 7 | 17 => status(id, 2),
                 // REMOVE: the server hangs up, as a dropped connection would.
@@ -1231,5 +1245,51 @@ async fn lists_twenty_thousand_entries_quickly() {
     let took = started.elapsed();
     assert_eq!(entries.len(), 20_000);
     assert!(took < Duration::from_secs(2), "{took:?}");
+    session.close().await;
+}
+
+/// Stop on a throttled transfer answers at once, not after the bandwidth limit's pause.
+#[tokio::test(flavor = "multi_thread")]
+async fn cancels_a_throttled_transfer_at_once() {
+    let (port, _) = fake::serve(listing_script(Vec::new())).await;
+    let mut c = kbd_context(port, TestPrompter::new(otp_answers), 15);
+    // 1 KiB/s: one 64 KiB chunk would hold the transfer for about a minute.
+    c.ctx.options.download_limit = 1024;
+    c.ctx.options.upload_limit = 1024;
+    let session = SftpSession::connect(c.ctx.clone()).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let source = random_file(dir.path(), "up.bin", 1_000_000);
+
+    for upload in [false, true] {
+        let cancel = CancellationToken::new();
+        let stop = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            stop.cancel();
+        });
+        let started = Instant::now();
+        let result = if upload {
+            session
+                .upload(&source, "/up.bin", 0, cancel, &no_progress())
+                .await
+        } else {
+            session
+                .download(
+                    "/down.bin",
+                    &dir.path().join("down.bin"),
+                    0,
+                    cancel,
+                    &no_progress(),
+                )
+                .await
+        };
+        let err = result.unwrap_err();
+        assert!(err.is_cancelled(), "upload={upload}: {err:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "upload={upload}: {:?}",
+            started.elapsed()
+        );
+    }
     session.close().await;
 }
