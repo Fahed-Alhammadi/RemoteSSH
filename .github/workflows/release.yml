@@ -34,7 +34,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
-      fail-fast: true
+      fail-fast: false  # see every failing target; sign and release still need all four
       matrix:
         include:
           - name: windows-x64

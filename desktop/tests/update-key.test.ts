@@ -105,7 +105,8 @@ describe('tauri-update-key', () => {
     rmSync(ok.dir, { recursive: true })
   })
 
-  it('narrows an existing --out file to mode 0600', async () => {
+  // Windows has no Unix permission bits (Node reports 0o666 for any writable file).
+  it.skipIf(process.platform === 'win32')('narrows an existing --out file to mode 0600', async () => {
     const { tauriKeys } = await load()
     const { pem } = throwawayKey()
     const dir = mkdtempSync(join(tmpdir(), 'update-key-'))
