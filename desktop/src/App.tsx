@@ -37,6 +37,7 @@ import { IconButton, type MenuEntry } from './components/ui'
 import { compareListings, keepListed, subPath } from './listing'
 import { logStore } from './logStore'
 import { joinLocal, revealLabel, sep, trashName } from './platform'
+import { menuShortcut } from './shortcuts'
 import { usePrompts } from './usePrompts'
 import { useDock } from './useDock'
 import { useQueue } from './useQueue'
@@ -324,19 +325,14 @@ export function App() {
     }
   }
   useEffect(() => api.onMenu((a) => runMenu.current(a)), [])
-  // Ctrl+` is also handled here: keys typed into the terminal do not always reach the native menu.
-  // On Windows/Linux, Ctrl+Shift+C (Directory Comparison) is only handled here, since the terminal uses it to copy
-  // (it calls preventDefault on that key, so it never toggles the comparison).
+  // Menu shortcuts are handled here on Windows/Linux (a native accelerator would take Ctrl+D, Ctrl+R... from
+  // the terminal), after the terminal had its chance; Ctrl+` everywhere. See `shortcuts.ts`.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.code === 'Backquote') {
-        e.preventDefault()
-        runMenu.current('toggleTerminal')
-      } else if (api.platform !== 'darwin' && e.shiftKey && e.code === 'KeyC' && !e.defaultPrevented) {
-        e.preventDefault()
-        runMenu.current('toggleCompare')
-      }
+      const action = menuShortcut(e, api.platform)
+      if (!action) return
+      e.preventDefault()
+      runMenu.current(action)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

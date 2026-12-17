@@ -1,14 +1,25 @@
 pub mod commands;
+pub mod controller;
+pub mod edits;
 pub mod engine;
+pub mod log;
+pub mod menu;
 pub mod prompts;
 pub mod site;
 pub mod store;
+pub mod terminal;
 pub mod transfers;
 pub mod types;
 pub mod util;
+pub mod window;
+
+use controller::{Controller, NetConnector};
+use std::sync::Arc;
+use store::secrets::KeyringStore;
+use tauri::{Manager, RunEvent, WindowEvent};
 
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
@@ -16,7 +27,22 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(commands::handler())
         .setup(|app| {
-            // The window is built here (not in tauri.conf.json) so navigation can be blocked.
+            // Development runs use their own identifier, so their data folder and keyring entries
+            // are not the installed app's.
+            let data_dir = app.path().app_data_dir()?;
+            let secrets = KeyringStore::new(&app.config().identifier);
+            let ui = Arc::new(window::TauriUi::new(app.handle().clone()));
+            let controller =
+                Controller::new(&data_dir, Box::new(secrets), ui, Arc::new(NetConnector));
+            let theme = window::theme(controller.settings().theme);
+            app.manage(controller);
+            app.manage(menu::Zoom(std::sync::Mutex::new(1.0)));
+
+            app.set_menu(menu::build(app.handle())?)?;
+            app.on_menu_event(|app, event| menu::handle(app, event.id().as_ref()));
+
+            // The window is built here (not in tauri.conf.json) so navigation can be blocked and
+            // the theme applies before it shows.
             let config = app
                 .config()
                 .app
@@ -25,12 +51,39 @@ pub fn run() {
                 .cloned()
                 .expect("window config");
             tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                .theme(theme)
                 .on_navigation(is_app_origin)
+                .on_new_window(|url, _| {
+                    // External links (About) open in the browser; the app never opens a window.
+                    if url.scheme() == "https" {
+                        let _ = opener::open_browser(url.as_str());
+                    }
+                    tauri::webview::NewWindowResponse::Deny
+                })
                 .build()?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running RemoteSSH");
+        .on_window_event(|window, event| {
+            if window.label() == window::MAIN
+                && matches!(
+                    event,
+                    WindowEvent::Destroyed | WindowEvent::CloseRequested { .. }
+                )
+            {
+                if let Some(c) = window.app_handle().try_state::<Controller>() {
+                    c.window_closed();
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building RemoteSSH");
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            if let Some(c) = app.try_state::<Controller>() {
+                tauri::async_runtime::block_on(c.shutdown());
+            }
+        }
+    });
 }
 
 /// Only the app's own pages may load in the window; everything else is refused.
