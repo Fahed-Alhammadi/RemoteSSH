@@ -1013,6 +1013,13 @@ impl FtpSession {
         *self.last_activity.lock().unwrap() = Instant::now();
     }
 
+    /// True once a data connection presented a certificate other than the control connection's.
+    fn pin_mismatched(&self) -> bool {
+        self.data_tls
+            .as_ref()
+            .is_some_and(|tls| tls.verifier.mismatched())
+    }
+
     /// Takes the command lock (one command at a time) for one operation.
     async fn begin(&self) -> Result<tokio::sync::MutexGuard<'_, Option<Control>>> {
         let mut guard = self.control.lock().await;
@@ -1258,7 +1265,11 @@ impl FtpSession {
             };
             let mut data = match self.start_transfer(control, tcp, &line).await {
                 Ok(d) => d,
-                Err(e @ SessionError::Permanent(_)) if i + 1 < commands.len() => {
+                // Fall back only on a refused command: never after a certificate pin mismatch or
+                // on a closed session, where the next try would hide the real error.
+                Err(e @ SessionError::Permanent(_))
+                    if i + 1 < commands.len() && !self.is_closed() && !self.pin_mismatched() =>
+                {
                     last_error = Some(e);
                     continue;
                 }
