@@ -268,14 +268,23 @@ jobs:
           # A throwaway password for a throwaway user on a throwaway runner, masked in the log.
           $pw = 'Demo-' + [guid]::NewGuid().ToString('N').Substring(0, 16) + '!'
           "::add-mask::$pw"
-          net user alex $pw /add | Out-Null
+          # New-LocalUser, not `net user /add`: net asks a Y/N question for passwords over 14 characters and,
+          # with no answer, creates no user.
+          New-LocalUser -Name alex -Password (ConvertTo-SecureString $pw -AsPlainText -Force) `
+            -PasswordNeverExpires -AccountNeverExpires | Out-Null
+          Add-LocalGroupMember -Group Users -Member alex -ErrorAction SilentlyContinue
           "SSH_PW=$pw" >> $env:GITHUB_ENV
           Start-Service sshd
           # One login creates C:\Users\alex (the profile) before the demo files go in.
           python -m pip install --quiet paramiko
           $env:SSH_PW = $pw
           python -I -c "import os, paramiko; c = paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy()); c.connect('127.0.0.1', username='alex', password=os.environ['SSH_PW'], look_for_keys=False, allow_agent=False); print(c.exec_command('whoami')[1].read().decode().strip()); c.close()"
-          if (-not (Test-Path C:\Users\alex)) { throw 'the profile C:\Users\alex was not created' }
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path C:\Users\alex)) {
+            Get-LocalUser alex | Format-List Name, Enabled, PasswordRequired
+            Select-String -Path "$env:ProgramData\ssh\sshd_config" -Pattern '^\s*(Match|PasswordAuthentication|AllowGroups|DenyUsers|AllowUsers)' -ErrorAction SilentlyContinue
+            Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 20 -ErrorAction SilentlyContinue | Format-Table TimeCreated, Message -Wrap
+            throw 'SSH login as alex failed, or the profile C:\Users\alex was not created'
+          }
           python -I desktop/e2e/demo_site.py C:\Users\alex\public_html remote
           New-Item C:\Users\alex\logs -ItemType Directory -Force | Out-Null
           @(
