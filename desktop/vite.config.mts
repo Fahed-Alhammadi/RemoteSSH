@@ -42,6 +42,8 @@ function checkRelativeAssets(): Plugin {
     async closeBundle() {
       const { existsSync, readdirSync, readFileSync } = await import('node:fs')
       const assets = join(outDir, 'assets')
+      // closeBundle also runs after a failed build: let that build's own error be the one reported.
+      if (!existsSync(assets)) return
       const missing = new Set<string>()
       for (const file of readdirSync(assets).filter((f) => f.endsWith('.js'))) {
         for (const m of readFileSync(join(assets, file), 'utf8').matchAll(/["'`]\.\/([\w.-]+\.(?:png|svg|ico|webp))["'`]/g)) {

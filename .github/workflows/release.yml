@@ -88,6 +88,9 @@ jobs:
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           sed -i -E '0,/^version = ".*"/s//version = "'"$VERSION"'"/' src-tauri/Cargo.toml
           grep -q "^version = \"$VERSION\"" src-tauri/Cargo.toml
+          # Move only the app's own entry in Cargo.lock, so `cargo fetch --locked` (licenses for About) still works.
+          cargo update --workspace --manifest-path src-tauri/Cargo.toml
+          grep -q "^version = \"$VERSION\"" <<< "$(grep -A1 '^name = "remotessh"$' src-tauri/Cargo.lock)"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       # No key here: the sign job signs the installers. createUpdaterArtifacts stays off: for NSIS, AppImage and
       # .deb the installer itself is the update package, and the option would only add the .sig files.
