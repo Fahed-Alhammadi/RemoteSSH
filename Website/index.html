@@ -96,7 +96,7 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="features-title">Everything in one window</h2>
-          <p>Browse, compare, transfer and edit without switching apps. The Mac app is native SwiftUI; on Windows and Linux it runs on Electron with the same features.</p>
+          <p>Browse, compare, transfer and edit without switching apps. The Mac app is native SwiftUI; on Windows and Linux it is a small Tauri app with a Rust core and the same features.</p>
         </div>
         <ul class="feature-grid">
           <li>
@@ -203,8 +203,8 @@
             <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>FTPS certificates are checked before you log in; if one can't be verified, you decide, and a trusted certificate that later changes is flagged</li>
             <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Once a server has used TLS, RemoteSSH never quietly falls back to plain FTP for it</li>
             <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>SFTP host keys are remembered and shown as SHA-256 fingerprints, with a warning if a key changes</li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Passwords go to the macOS Keychain, Windows DPAPI, or the Secret Service or KWallet on Linux</li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>The Mac app only installs updates that carry the release's signature and are signed by the same developer</li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Passwords go to the macOS Keychain, Windows Credential Manager, or the Secret Service on Linux</li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Updates are installed only if they carry the release's signature, on every platform</li>
           </ul>
         </div>
         <figure class="window">
@@ -223,7 +223,7 @@
               <tr><th scope="col">Protocol</th><th scope="col">Default port</th><th scope="col">Encryption</th><th scope="col">Sign in with</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">SFTP</th><td>22</td><td>Always (SSH)</td><td>Password, Ed25519 or RSA key, passphrase-protected keys</td></tr>
+              <tr><th scope="row">SFTP</th><td>22</td><td>Always (SSH)</td><td>Password, Ed25519 or RSA key, passphrase-protected keys, PuTTY .ppk on Windows and Linux</td></tr>
               <tr><th scope="row">FTPS explicit</th><td>21</td><td>TLS after connecting</td><td>Password, anonymous</td></tr>
               <tr><th scope="row">FTPS implicit</th><td>990</td><td>TLS from the start</td><td>Password, anonymous</td></tr>
               <tr><th scope="row">FTP</th><td>21</td><td>None, or TLS if the server offers it</td><td>Password, anonymous</td></tr>
@@ -254,29 +254,26 @@
               <h3>Windows</h3>
               <span class="yours">Your system</span>
             </header>
-            <p class="req">Windows 10 or 11</p>
-            <a class="button primary block" data-asset="-win-x64\.exe$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Installer, x64</span></a>
+            <p class="req">Windows 10 or 11, x64 and Arm64</p>
+            <a class="button primary block" data-asset="_x64-setup\.exe$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Installer, x64</span></a>
             <ul class="files">
-              <li><a data-asset="-win-arm64\.exe$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Installer, Arm64</a></li>
-              <li><a data-asset="-portable\.exe$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Portable, x64</a></li>
+              <li><a data-asset="_arm64-setup\.exe$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Installer, Arm64</a></li>
             </ul>
-            <p class="note">The installer updates itself. The app isn't code-signed, so Windows shows “Unknown publisher” and SmartScreen may warn the first time: choose More info, then Run anyway.</p>
+            <p class="note">Installs for your user and updates itself. The app isn't code-signed, so Windows shows “Unknown publisher” and SmartScreen may warn the first time: choose More info, then Run anyway. Coming from 1.x? Export your sites, uninstall 1.x, then install this.</p>
           </article>
           <article class="platform" data-os="linux" role="listitem">
             <header>
               <h3>Linux</h3>
               <span class="yours">Your system</span>
             </header>
-            <p class="req">x64 and Arm64</p>
-            <a class="button primary block" data-asset="-linux-x86_64\.AppImage$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>AppImage, x64</span></a>
+            <p class="req">x64 and Arm64; the .deb needs Ubuntu 22.04 or Debian 12 or later</p>
+            <a class="button primary block" data-asset="_amd64\.AppImage$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>AppImage, x64</span></a>
             <ul class="files">
-              <li><a data-asset="-linux-amd64\.deb$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Debian/Ubuntu (.deb), x64</a></li>
-              <li><a data-asset="-linux-x64\.tar\.gz$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Archive (.tar.gz), x64</a></li>
-              <li><a data-asset="-linux-arm64\.AppImage$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">AppImage, Arm64</a></li>
-              <li><a data-asset="-linux-arm64\.deb$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Debian/Ubuntu (.deb), Arm64</a></li>
-              <li><a data-asset="-linux-arm64\.tar\.gz$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Archive (.tar.gz), Arm64</a></li>
+              <li><a data-asset="_amd64\.deb$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Debian/Ubuntu (.deb), x64</a></li>
+              <li><a data-asset="_aarch64\.AppImage$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">AppImage, Arm64</a></li>
+              <li><a data-asset="_arm64\.deb$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest">Debian/Ubuntu (.deb), Arm64</a></li>
             </ul>
-            <p class="note">The AppImage and .deb update themselves. The archive tells you when a new version is out.</p>
+            <p class="note">Both update themselves; the .deb asks for your password to install an update. Coming from 1.x? Export your sites, uninstall 1.x, then install this.</p>
           </article>
         </div>
         <figure class="updates-shot">
@@ -294,16 +291,16 @@
       <div class="wrap split">
         <div class="split-intro">
           <h2 id="source-title">Open source, MIT licensed</h2>
-          <p>A native SwiftUI app for the Mac and an Electron app for Windows and Linux, sharing one feature set and one site file format. Bug reports and pull requests are welcome.</p>
+          <p>A native SwiftUI app for the Mac and a Tauri app (Rust and React) for Windows and Linux, sharing one feature set and one site file format. Bug reports and pull requests are welcome.</p>
           <div class="cta-row">
             <a class="button" href="https://github.com/Fahed-Alhammadi/RemoteSSH"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span>View on GitHub</span></a>
             <a class="button ghost" href="https://github.com/Fahed-Alhammadi/RemoteSSH/issues">Report a problem</a>
           </div>
         </div>
-        <pre class="code" tabindex="0" aria-label="Build from source"><code><span class="c"># Windows and Linux (Node.js 22+)</span>
-cd electron
+        <pre class="code" tabindex="0" aria-label="Build from source"><code><span class="c"># Windows and Linux (Node.js 22+, Rust)</span>
+cd desktop
 npm ci
-npm start
+npm run tauri build
 
 <span class="c"># macOS (Xcode 16 or later)</span>
 cd macos
