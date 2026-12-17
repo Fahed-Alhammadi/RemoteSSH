@@ -102,6 +102,16 @@ impl QueueStore {
         });
     }
 
+    /// Writes `items` now, for a caller that runs its own debounce (the transfer manager). Does nothing
+    /// after `save_now`, so the final save on quit wins.
+    pub fn save(&self, items: &[TransferItem]) {
+        let state = self.inner.state.lock().unwrap();
+        if state.finished {
+            return;
+        }
+        self.inner.write(&rows(items));
+    }
+
     /// Final synchronous save (on quit); later and pending background saves are dropped.
     pub fn save_now(&self, items: &[TransferItem]) {
         let mut state = self.inner.state.lock().unwrap();
@@ -186,6 +196,17 @@ mod tests {
         q.schedule_save(&[item("3", TransferStatus::Queued)]);
         tokio::time::sleep(SAVE_DELAY + Duration::from_millis(10)).await;
         assert_eq!(q.load()[0].id, "3");
+    }
+
+    #[test]
+    fn an_immediate_save_writes_until_the_final_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let q = QueueStore::open(dir.path());
+        q.save(&[item("now", TransferStatus::Queued)]);
+        assert_eq!(q.load()[0].id, "now");
+        q.save_now(&[item("final", TransferStatus::Queued)]);
+        q.save(&[item("late", TransferStatus::Queued)]);
+        assert_eq!(q.load()[0].id, "final");
     }
 
     #[tokio::test(start_paused = true)]
