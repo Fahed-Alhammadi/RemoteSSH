@@ -115,7 +115,10 @@ struct State {
     /// the next item never scans the whole (maybe huge) queue.
     queued: OrderedIds,
     active: usize,
-    aborts: HashMap<String, CancellationToken>,
+    /// Running items: the run's generation and its cancel token. A finished run removes only its own
+    /// entry, so it can never drop the token of a newer run of the same item (multi-threaded runtime).
+    aborts: HashMap<String, (u64, CancellationToken)>,
+    next_run: u64,
     idle: HashMap<String, Vec<Arc<dyn RemoteSession>>>,
     idle_timer: Option<JoinHandle<()>>,
     retries: HashMap<String, u32>,
@@ -196,6 +199,9 @@ struct Inner {
     state: Mutex<State>,
     /// Overwrite questions are asked one at a time, so "apply to all" also covers questions already waiting.
     prompt_turn: tokio::sync::Mutex<()>,
+    /// Tests: holds a finished run before its cleanup, to force a restart in between.
+    #[cfg(test)]
+    tail_gate: Mutex<Option<Arc<tokio::sync::Semaphore>>>,
 }
 
 /// The transfer queue. Cheap to clone; all clones share one queue.
@@ -258,6 +264,8 @@ impl TransferManager {
                 runtime,
                 state: Mutex::new(state),
                 prompt_turn: tokio::sync::Mutex::new(()),
+                #[cfg(test)]
+                tail_gate: Mutex::new(None),
             }),
         }
     }
@@ -517,7 +525,7 @@ impl TransferManager {
     pub fn cancel(&self, ids: &[String]) {
         let st = self.inner.lock();
         for id in ids {
-            if let Some(t) = st.aborts.get(id) {
+            if let Some((_, t)) = st.aborts.get(id) {
                 t.cancel();
             }
         }
@@ -575,7 +583,7 @@ impl TransferManager {
             );
         }
         st.retry_at.clear();
-        for t in st.aborts.values() {
+        for (_, t) in st.aborts.values() {
             t.cancel();
         }
         self.inner.changed(&mut st, None);
@@ -665,7 +673,7 @@ impl Inner {
     fn remove(self: &Arc<Self>, ids: &[String]) {
         let mut st = self.lock();
         for id in ids {
-            if let Some(t) = st.aborts.get(id) {
+            if let Some((_, t)) = st.aborts.get(id) {
                 t.cancel();
             }
             if st.items.get(id).map(|i| i.status) == Some(TransferStatus::Transferring) {
@@ -678,6 +686,8 @@ impl Inner {
     }
 
     fn resume(self: &Arc<Self>) {
+        // Read before taking the lock: the host may hold its own lock while calling into the queue.
+        let max = self.host.settings().max_concurrent_transfers as usize;
         let mut st = self.lock();
         if st.queued.is_empty() && st.active == 0 {
             // "Apply to all" answers belong to the batch that is running; a later batch is asked again.
@@ -687,7 +697,6 @@ impl Inner {
         if !st.processing {
             return;
         }
-        let max = self.host.settings().max_concurrent_transfers as usize;
         let free = max.saturating_sub(st.active);
         if free == 0 {
             return;
@@ -703,11 +712,13 @@ impl Inner {
         for id in start {
             st.retry_at.remove(&id);
             let cancel = CancellationToken::new();
-            st.aborts.insert(id.clone(), cancel.clone());
+            st.next_run += 1;
+            let run = st.next_run;
+            st.aborts.insert(id.clone(), (run, cancel.clone()));
             self.set(&mut st, &id, |_| {}, Some(TransferStatus::Transferring));
             let inner = Arc::clone(self);
             self.runtime
-                .spawn(async move { inner.run(id, cancel).await });
+                .spawn(async move { inner.run(id, run, cancel).await });
         }
         self.schedule_retry_wake(&mut st);
     }
@@ -796,7 +807,7 @@ impl Inner {
             .push(session);
     }
 
-    async fn run(self: Arc<Self>, id: String, cancel: CancellationToken) {
+    async fn run(self: Arc<Self>, id: String, run: u64, cancel: CancellationToken) {
         let Some(item) = self.lock().items.get(&id).cloned() else {
             return;
         };
@@ -817,10 +828,23 @@ impl Inner {
                 );
             }
         }
+        #[cfg(test)]
+        {
+            let gate = self.tail_gate.lock().unwrap().clone();
+            if let Some(g) = gate {
+                g.acquire().await.expect("gate").forget();
+            }
+        }
+        // Only this run's own entry: once the outcome above was set, another thread may already have
+        // restarted the item (resume, retry) with a new token that Stop All must still reach.
         let stopped = {
             let mut st = self.lock();
-            st.aborts.remove(&id);
-            st.remove_when_stopped.remove(&id)
+            if st.aborts.get(&id).is_some_and(|(r, _)| *r == run) {
+                st.aborts.remove(&id);
+                st.remove_when_stopped.remove(&id)
+            } else {
+                false
+            }
         };
         if stopped {
             self.remove(std::slice::from_ref(&id));
@@ -879,12 +903,24 @@ impl Inner {
             );
             return;
         }
-        // Connection-level failures: drop the session and retry.
+        // Connection-level failures: drop the session (in the background, so nothing is awaited between
+        // the cancel check and the outcome) and retry.
         if let Some(s) = session {
-            s.close().await;
+            self.runtime.spawn(async move { s.close().await });
         }
         let max = self.host.settings().retry_count;
         let mut st = self.lock();
+        // Checked under the lock Stop All and remove take: a stop that came in after the error was seen
+        // must not put the item back in the queue.
+        if cancel.is_cancelled() {
+            self.set(
+                &mut st,
+                id,
+                |i| i.error = Some("Interrupted by user".into()),
+                Some(TransferStatus::Failed),
+            );
+            return;
+        }
         if reused && !st.fresh_retry.contains(id) {
             // The server may have closed an idle pooled connection: one free try on a new connection.
             st.fresh_retry.insert(id.to_owned());
@@ -1358,6 +1394,11 @@ mod tests {
         listed: Mutex<Vec<String>>,
         /// The next download stops with a connection error halfway.
         fail_at_half: AtomicBool,
+        /// The next download fails at once with a permanent error.
+        fail_permanent: AtomicBool,
+        /// `close` waits for `close_release`.
+        gate_close: bool,
+        close_release: Notify,
         /// Offsets downloads and uploads started at.
         offsets: Mutex<Vec<u64>>,
         chmods: Mutex<Vec<(String, u32)>>,
@@ -1393,6 +1434,9 @@ mod tests {
             self.closed.load(Ordering::SeqCst)
         }
         async fn close(&self) {
+            if self.server.gate_close {
+                self.server.close_release.notified().await;
+            }
             self.closed.store(true, Ordering::SeqCst);
         }
         async fn pwd(&self) -> Result<String, SessionError> {
@@ -1451,6 +1495,9 @@ mod tests {
             progress: &(dyn Fn(u64) + Send + Sync),
         ) -> Result<(), SessionError> {
             self.server.offsets.lock().unwrap().push(offset);
+            if self.server.fail_permanent.swap(false, Ordering::SeqCst) {
+                return Err(SessionError::Permanent("Permission denied".into()));
+            }
             if self.server.gated {
                 tokio::select! {
                     _ = self.server.release.notified() => {
@@ -2305,6 +2352,73 @@ mod tests {
         settle().await;
         assert_eq!(t.prompts(), 0);
         assert_eq!(t.host.server.files.lock().unwrap()["/e.txt"], b"new");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stop_all_reaches_an_item_restarted_before_its_old_run_cleaned_up() {
+        let server = gated();
+        server.fail_permanent.store(true, Ordering::SeqCst);
+        let t = setup(Opts {
+            server,
+            ..Opts::default()
+        });
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        *t.manager.inner.tail_gate.lock().unwrap() = Some(gate.clone());
+        t.manager
+            .enqueue_download(&[entry("a.txt")], "/", t.dir.path(), &t.site)
+            .await;
+        settle().await;
+        let item = t.manager.all().remove(0);
+        assert_eq!(
+            item.status,
+            TransferStatus::Failed,
+            "the first run failed and waits before its cleanup"
+        );
+        t.manager.retry(&[item.id]);
+        settle().await;
+        assert_eq!(t.manager.all()[0].status, TransferStatus::Transferring);
+        gate.add_permits(1); // the old run cleans up now, after the restart
+        settle().await;
+        t.manager.stop_all();
+        gate.add_permits(1);
+        settle().await;
+        assert_eq!(
+            t.statuses(),
+            [(TransferStatus::Failed, Some("Interrupted by user".into()))]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stop_all_while_a_failed_connection_closes_leaves_nothing_pending() {
+        let server = Server {
+            gate_close: true,
+            ..Server::default()
+        };
+        server
+            .files
+            .lock()
+            .unwrap()
+            .insert("/a".into(), vec![1; 10]);
+        server.fail_at_half.store(true, Ordering::SeqCst);
+        let t = setup(Opts {
+            server,
+            settings: settings(1, 2),
+            ..Opts::default()
+        });
+        t.manager
+            .enqueue_download(&[sized("a", 10)], "/", t.dir.path(), &t.site)
+            .await;
+        settle().await;
+        t.manager.stop_all();
+        t.host.server.close_release.notify_waiters();
+        settle().await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(
+            t.statuses(),
+            [(TransferStatus::Failed, Some("Interrupted by user".into()))]
+        );
+        assert_eq!(t.connects(), 1, "nothing was retried");
+        assert!(!t.manager.processing());
     }
 
     #[tokio::test]
