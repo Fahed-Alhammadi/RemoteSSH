@@ -3,6 +3,42 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## 2.0.0 (2026-12-17)
+
+**A new RemoteSSH for Windows and Linux: rebuilt with Tauri, about 3 MB to install instead of 110 MB or more.**
+
+**Before you update:** RemoteSSH 1.x for Windows and Linux does not update itself to 2.0, and 2.0 does not read
+its data. In 1.x, choose *File → Export Sites…* and save your sites to a `.remotessh` file. Then uninstall
+RemoteSSH 1.x, install 2.0, and choose *File → Import from RemoteSSH…*. You will be asked to accept each server's
+host key or certificate again. The Mac app updates to 2.0 as usual and keeps everything.
+
+Windows and Linux:
+
+- The app is rebuilt with Tauri 2: a Rust core and the same interface as before. Same features, same layout.
+- SFTP and the terminal use russh. It loads OpenSSH keys and PuTTY `.ppk` keys (versions 2 and 3).
+- FTP and FTPS use a new client on rustls. An unverified certificate you trust is pinned, and so is every data
+  connection.
+- Much smaller packages: the Windows installer is about 3 MB (x64 and Arm64), the Linux `.deb` about 5 MB, the
+  AppImage about 80 MB. The 1.x packages were 110 to 128 MB.
+- New package names: `RemoteSSH_2.0.0_x64-setup.exe`, `RemoteSSH_2.0.0_arm64-setup.exe`,
+  `RemoteSSH_2.0.0_amd64.deb`, `RemoteSSH_2.0.0_arm64.deb`, `RemoteSSH_2.0.0_amd64.AppImage` and
+  `RemoteSSH_2.0.0_aarch64.AppImage`.
+- The Windows installer installs for your user only and downloads Microsoft Edge WebView2 if it is missing.
+- Minimum systems: Windows 10 or 11 (x64, Arm64), Ubuntu 22.04 or Debian 12 or later (x64, Arm64).
+- Passwords are saved in Windows Credential Manager, or the Secret Service on Linux. Without a keyring, they are
+  not saved.
+- Updates: the app checks once a day, downloads in the background, then offers *Restart to update*. *Check for
+  Updates…* asks first. Every update is checked against the release's Ed25519 signature for that version. The
+  `.deb` installs updates through the system and asks for an administrator password.
+- Only one copy of RemoteSSH runs at a time.
+- Fixed while testing the packages: the app icon shows in About; on Linux, text selection and the translucent menus
+  work as on other systems; the certificate question explains the problem in plain sentences; the `.deb` registers `.remotessh`
+  files and has a proper description; quitting removes only its own View/Edit temporary folders.
+- Removed: the portable Windows `.exe` and the Linux `.tar.gz`.
+
+Known limitations: the Windows and Linux builds are not code-signed. Double-clicking a `.remotessh` file starts the
+app but does not import it; use *File → Import from RemoteSSH…*.
+
 ## 1.4.1 (2026-12-15)
 
 **Dependency updates.**
