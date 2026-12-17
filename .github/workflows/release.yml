@@ -216,6 +216,14 @@ jobs:
   # tauri-driver + msedgedriver against throwaway local servers (Windows OpenSSH server with a demo user,
   # pyftpdlib with explicit TLS; flows in desktop/e2e/). Uploads screenshots and a seen / failed list as the
   # e2e-windows artifact. Never runs on a tag, and the release job does not wait for it.
+  #
+  # NOT WORKING YET (2026-12-17): install, OpenSSH demo user and FTP server work, but the WebDriver session never
+  # starts ("DevToolsActivePort file doesn't exist"). Seen on runs 50034069120 / 50037093201 (WebView2 and
+  # msedgedriver 158.0.4370.61): WebView2 applies msedgedriver's WEBVIEW2_USER_DATA_FOLDER but not its
+  # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (--remote-debugging-port=0); the browser process gets only the switches the
+  # app passes through the API (wry's --disable-features=... --autoplay-policy=...), also when the variable is set
+  # by hand. The app starts fine on its own. Next to try: let the app skip its own AdditionalBrowserArguments when
+  # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set (or append to it), or an older WebView2 runtime.
   e2e-windows:
     name: Windows x64 end-to-end (installed package)
     if: github.event_name == 'workflow_dispatch'
@@ -330,47 +338,7 @@ jobs:
           "WebView2 $v"
           Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile "$env:RUNNER_TEMP\edgedriver.zip"
           Expand-Archive "$env:RUNNER_TEMP\edgedriver.zip" "$env:RUNNER_TEMP\edgedriver" -Force
-          & "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" --version
           New-Item $env:OUT -ItemType Directory -Force | Out-Null
-          # Diagnostics: does the app start on its own, and what does msedgedriver say when it launches it?
-          $p = Start-Process $env:APP -PassThru
-          Start-Sleep 8
-          $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
-          "App alone: running=$([bool]$alive) title='$($alive.MainWindowTitle)' children=$((Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object Name) -join ',')"
-          if ($alive) { Stop-Process -Id $p.Id -Force }
-          Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep 2
-          $md = Start-Process "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -ArgumentList '--port=9515', '--verbose', "--log-path=$env:OUT\msedgedriver-probe.log" -PassThru -WindowStyle Hidden
-          Start-Sleep 2
-          $caps = @{ capabilities = @{ alwaysMatch = @{ browserName = 'webview2'; 'ms:edgeOptions' = @{ binary = $env:APP; args = @(); webviewOptions = @{} } } } } | ConvertTo-Json -Depth 6
-          $job = Start-Job { param($c) try { (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:9515/session -Body $c -ContentType 'application/json' -TimeoutSec 90).value.sessionId } catch { "FAILED $($_.ErrorDetails.Message)" } } -ArgumentList $caps
-          Start-Sleep 20
-          $browser = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' }
-          foreach ($b in $browser) {
-            "WebView2 browser process: $($b.CommandLine)"
-            if ($b.CommandLine -match '--user-data-dir="?([^" ]+)') {
-              $udd = $Matches[1]; "user-data-dir $udd; DevToolsActivePort: $(Test-Path "$udd\DevToolsActivePort")"
-              Get-ChildItem $udd -ErrorAction SilentlyContinue | ForEach-Object Name
-            }
-          }
-          $res = Receive-Job $job -Wait -AutoRemoveJob
-          "Direct msedgedriver session: $($res.ToString().Substring(0, [Math]::Min(300, $res.ToString().Length)))"
-          if ($res -notlike 'FAILED*') { Invoke-RestMethod -Method Delete -Uri "http://127.0.0.1:9515/session/$res" | Out-Null }
-          Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          # The same switches by hand, with a known port and data folder.
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9229'
-          $env:WEBVIEW2_USER_DATA_FOLDER = "$env:RUNNER_TEMP\wv2-probe"
-          $p2 = Start-Process $env:APP -PassThru
-          Start-Sleep 10
-          Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:WEBVIEW2_USER_DATA_FOLDER
-          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { "Manual browser process: $($_.CommandLine)" }
-          "Manual: DevToolsActivePort in probe folder: $(Test-Path "$env:RUNNER_TEMP\wv2-probe\EBWebView\DevToolsActivePort") / $(Test-Path "$env:RUNNER_TEMP\wv2-probe\DevToolsActivePort")"
-          try { "Manual: /json/version -> $((Invoke-RestMethod http://127.0.0.1:9229/json/version -TimeoutSec 5).Browser)" } catch { "Manual: port 9229 not answering" }
-          Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
-          Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Stop-Process -Id $md.Id -Force -ErrorAction SilentlyContinue
-          Get-Process remotessh, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Get-Content "$env:OUT\msedgedriver-probe.log" -Tail 8 -ErrorAction SilentlyContinue
           Start-Process tauri-driver -ArgumentList '--native-driver', "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -WindowStyle Hidden `
             -RedirectStandardOutput "$env:OUT\tauri-driver.out.txt" -RedirectStandardError "$env:OUT\tauri-driver.err.txt"
           Start-Sleep 3
