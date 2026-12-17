@@ -16,6 +16,35 @@ use tokio::sync::oneshot;
 
 pub const MAIN: &str = "main";
 
+/// What a second launch needs from the main window (a trait so it can be tested).
+pub trait Raise {
+    fn unminimize(&self);
+    fn show(&self);
+    fn set_focus(&self);
+}
+
+impl<R: tauri::Runtime> Raise for WebviewWindow<R> {
+    fn unminimize(&self) {
+        let _ = WebviewWindow::unminimize(self);
+    }
+    fn show(&self) {
+        let _ = WebviewWindow::show(self);
+    }
+    fn set_focus(&self) {
+        let _ = WebviewWindow::set_focus(self);
+    }
+}
+
+/// A second launch (another click, or opening a `.remotessh` file) brings the running window
+/// forward and then exits. Its arguments are ignored, as in the Electron app.
+pub fn raise(window: Option<&impl Raise>) {
+    if let Some(w) = window {
+        w.unminimize();
+        w.show();
+        w.set_focus();
+    }
+}
+
 pub fn theme(mode: ThemeMode) -> Option<Theme> {
     match mode {
         ThemeMode::System => None,
@@ -150,5 +179,49 @@ impl Ui for TauriUi {
 
     fn shell(&self) -> Arc<dyn FileShell + Send + Sync> {
         Arc::new(SystemShell)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Recorder(Mutex<Vec<&'static str>>);
+
+    impl Raise for Recorder {
+        fn unminimize(&self) {
+            self.0.lock().unwrap().push("unminimize");
+        }
+        fn show(&self) {
+            self.0.lock().unwrap().push("show");
+        }
+        fn set_focus(&self) {
+            self.0.lock().unwrap().push("focus");
+        }
+    }
+
+    #[test]
+    fn a_second_launch_brings_the_main_window_forward() {
+        let w = Recorder::default();
+        raise(Some(&w));
+        assert_eq!(*w.0.lock().unwrap(), ["unminimize", "show", "focus"]);
+        // No window (still starting, or already closed): nothing to do, no panic.
+        raise(None::<&Recorder>);
+    }
+
+    #[test]
+    fn the_single_instance_lock_is_the_first_plugin() {
+        // Registered first, a second launch exits before any other plugin (the updater) starts.
+        let lib = include_str!("lib.rs");
+        let first = lib
+            .find(".plugin(")
+            .expect("plugins are registered in lib.rs");
+        assert!(
+            lib[first..].starts_with(".plugin(tauri_plugin_single_instance::init("),
+            "first plugin: {}",
+            lib[first..].lines().next().unwrap_or_default()
+        );
     }
 }

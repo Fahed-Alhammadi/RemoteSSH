@@ -21,6 +21,12 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 pub fn run() {
     let app = tauri::Builder::default()
+        // First: a second instance would rewrite sites.json, the queue and the trust stores,
+        // and run its own updater. The lock is keyed on the identifier, so a development run
+        // (its own identifier) and the installed app do not share it.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            window::raise(app.get_webview_window(window::MAIN).as_ref());
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
