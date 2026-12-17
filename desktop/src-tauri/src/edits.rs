@@ -121,6 +121,13 @@ impl EditWatcher {
         Ok(())
     }
 
+    /// (watched files, temporary folders), for tests.
+    #[cfg(test)]
+    pub fn counts(&self) -> (usize, usize) {
+        let st = self.inner.lock();
+        (st.files.len(), st.temp_dirs.len())
+    }
+
     /// Stops watching and removes every temporary folder (quit).
     pub fn stop_all(&self) {
         let dirs: Vec<PathBuf> = {

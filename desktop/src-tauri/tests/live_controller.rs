@@ -177,6 +177,9 @@ async fn exercise(app: &App, site: Site, password: Option<&str>, remote_base: &s
     let renamed = entry(&listing.entries, "renamed.bin").unwrap().clone();
     assert!(entry(&listing.entries, "upload.bin").is_none());
 
+    // View/Edit downloads a private copy (the test UI opens nothing).
+    c.view_edit(dir.clone(), renamed.clone()).await.unwrap();
+
     // Chmod (answered 750 by the test UI).
     {
         c.remote_chmod(dir.clone(), vec![renamed.clone()])
@@ -214,6 +217,8 @@ async fn exercise(app: &App, site: Site, password: Option<&str>, remote_base: &s
 
     c.disconnect().unwrap();
     c.clear_finished().unwrap();
+    // Removes the View/Edit copy.
+    c.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1092,9 +1092,14 @@ impl Controller {
         }
         let (file, url) = (local.clone(), source_url(&site));
         blocking(move || mark_from_internet(&file, &url)).await?;
-        core.edits
-            .watch(local.clone(), remote, site.id.clone())
-            .map_err(|e| e.to_string())?;
+        if let Err(e) = core.edits.watch(local.clone(), remote, site.id.clone()) {
+            // An unwatched copy would never be offered for upload, nor cleaned up before quit.
+            let (edits, dir) = (core.edits.clone(), local.parent().map(Path::to_path_buf));
+            if let Some(dir) = dir {
+                let _ = blocking(move || edits.discard(&dir)).await;
+            }
+            return Err(e.to_string());
+        }
         let shell = core.ui.shell();
         if opens_as_program(&entry.name, platform) {
             let file = local.clone();
@@ -1318,6 +1323,24 @@ mod tests {
         window: AtomicBool,
         events: Mutex<Vec<(String, Value)>>,
         home: PathBuf,
+        shell: Arc<RecordingShell>,
+    }
+
+    /// Records what would have been opened or revealed.
+    #[derive(Default)]
+    struct RecordingShell {
+        opened: Mutex<Vec<PathBuf>>,
+        revealed: Mutex<Vec<PathBuf>>,
+    }
+    impl FileShell for RecordingShell {
+        fn open(&self, p: &Path) -> Result<(), SessionError> {
+            self.opened.lock().unwrap().push(p.to_path_buf());
+            Ok(())
+        }
+        fn reveal(&self, p: &Path) -> Result<(), SessionError> {
+            self.revealed.lock().unwrap().push(p.to_path_buf());
+            Ok(())
+        }
     }
 
     impl TestUi {
@@ -1326,6 +1349,7 @@ mod tests {
                 window: AtomicBool::new(true),
                 events: Mutex::default(),
                 home: home.to_path_buf(),
+                shell: Arc::default(),
             })
         }
 
@@ -1345,16 +1369,6 @@ mod tests {
                 .flat_map(|v| v.as_array().cloned().unwrap_or_default())
                 .map(|l| l["text"].as_str().unwrap_or_default().to_owned())
                 .collect()
-        }
-    }
-
-    struct NoShell;
-    impl FileShell for NoShell {
-        fn open(&self, _: &Path) -> Result<(), SessionError> {
-            Ok(())
-        }
-        fn reveal(&self, _: &Path) -> Result<(), SessionError> {
-            Ok(())
         }
     }
 
@@ -1388,13 +1402,16 @@ mod tests {
         }
         fn set_theme(&self, _: ThemeMode) {}
         fn shell(&self) -> Arc<dyn FileShell + Send + Sync> {
-            Arc::new(NoShell)
+            self.shell.clone()
         }
     }
+
+    type Downloads = Arc<Mutex<Vec<(String, PathBuf)>>>;
 
     struct FakeSession {
         site: Site,
         closed: watch::Sender<bool>,
+        downloads: Downloads,
     }
 
     #[async_trait]
@@ -1438,14 +1455,27 @@ mod tests {
         async fn raw_command(&self, _: &str) -> Result<String, SessionError> {
             Err(SessionError::Permanent("500 no".into()))
         }
+        /// Writes the file; a remote path with "fail" fails, one with "vanish" removes the
+        /// target's folder (so it can no longer be watched).
         async fn download(
             &self,
-            _: &str,
-            _: &Path,
+            remote: &str,
+            local: &Path,
             _: u64,
             _: CancellationToken,
             _: &(dyn Fn(u64) + Send + Sync),
         ) -> Result<(), SessionError> {
+            self.downloads
+                .lock()
+                .unwrap()
+                .push((remote.to_owned(), local.to_path_buf()));
+            if remote.contains("fail") {
+                return Err(SessionError::Permanent("550 No such file".into()));
+            }
+            std::fs::write(local, "content")?;
+            if remote.contains("vanish") {
+                std::fs::remove_dir_all(local.parent().unwrap())?;
+            }
             Ok(())
         }
         async fn upload(
@@ -1466,6 +1496,7 @@ mod tests {
         hosts: Mutex<Vec<String>>,
         passwords: Mutex<Vec<String>>,
         sessions: Mutex<Vec<Arc<FakeSession>>>,
+        downloads: Downloads,
         release: Notify,
     }
 
@@ -1481,6 +1512,7 @@ mod tests {
             let s = Arc::new(FakeSession {
                 site: ctx.site,
                 closed: tx,
+                downloads: self.downloads.clone(),
             });
             self.sessions.lock().unwrap().push(s.clone());
             Ok(Connected {
@@ -1804,6 +1836,119 @@ mod tests {
         assert_eq!(
             t.c.export_sites().await.unwrap_err(),
             "There are no sites to export."
+        );
+    }
+
+    fn file(name: &str) -> FileEntry {
+        FileEntry {
+            name: name.into(),
+            is_directory: false,
+            is_link: false,
+            size: Some(7),
+            modified: None,
+            permissions: String::new(),
+            owner: String::new(),
+            group: String::new(),
+        }
+    }
+
+    async fn connected() -> Setup {
+        let t = setup();
+        let s = site("host.test", LogonType::Normal);
+        save(&t.c, &[&s], &[(&s, "pw")]).await;
+        t.c.connect(s.id.clone()).await.unwrap();
+        t
+    }
+
+    #[tokio::test]
+    async fn view_edit_reveals_programs_and_opens_documents() {
+        let t = connected().await;
+        let platform = Platform::current();
+        for name in [
+            "notes.txt",
+            "run.sh",
+            "launcher.desktop",
+            "setup.exe",
+            "tool.bat",
+        ] {
+            t.c.view_edit("/srv".into(), file(name)).await.unwrap();
+            let (remote, local) = t.net.downloads.lock().unwrap().last().unwrap().clone();
+            assert_eq!(remote, format!("/srv/{name}"));
+            assert_eq!(local.file_name().unwrap(), name);
+            assert!(local
+                .parent()
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("remotessh-edit-"));
+            let opened = t.ui.shell.opened.lock().unwrap().contains(&local);
+            let revealed = t.ui.shell.revealed.lock().unwrap().contains(&local);
+            if opens_as_program(name, platform) {
+                assert!(revealed && !opened, "{name} must only be revealed");
+            } else {
+                assert!(opened && !revealed, "{name} must be opened");
+            }
+        }
+        // The platform's own program types are covered (.desktop on Unix, .exe/.bat on Windows).
+        assert!(["launcher.desktop", "setup.exe", "tool.bat"]
+            .iter()
+            .any(|n| opens_as_program(n, platform)));
+        until("the log", || {
+            t.ui.logs()
+                .iter()
+                .any(|l| l.contains("would run as a program"))
+        })
+        .await;
+        let (files, dirs) = t.c.core.edits.counts();
+        assert_eq!((files, dirs), (5, 5));
+        t.c.core.edits.stop_all();
+    }
+
+    #[tokio::test]
+    async fn view_edit_refuses_names_that_would_leave_the_temp_folder() {
+        let t = connected().await;
+        for name in ["../x", "a/b", ".."] {
+            assert_eq!(
+                t.c.view_edit("/srv".into(), file(name)).await.unwrap_err(),
+                format!("\"{name}\" is not a valid local file name.")
+            );
+        }
+        assert!(t.net.downloads.lock().unwrap().is_empty());
+        assert_eq!(t.c.core.edits.counts(), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn view_edit_cleans_up_when_the_download_or_the_watch_fails() {
+        let t = connected().await;
+        assert_eq!(
+            t.c.view_edit("/srv".into(), file("fail.txt"))
+                .await
+                .unwrap_err(),
+            "550 No such file"
+        );
+        let (_, local) = t.net.downloads.lock().unwrap()[0].clone();
+        assert!(!local.parent().unwrap().exists());
+        assert_eq!(t.c.core.edits.counts(), (0, 0));
+
+        // The folder disappears before it can be watched: the error is returned and the folder forgotten.
+        assert!(t
+            .c
+            .view_edit("/srv".into(), file("vanish.txt"))
+            .await
+            .is_err());
+        assert_eq!(t.c.core.edits.counts(), (0, 0));
+        assert!(t.ui.shell.opened.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn view_edit_needs_a_connection() {
+        let t = setup();
+        assert_eq!(
+            t.c.view_edit("/srv".into(), file("a.txt"))
+                .await
+                .unwrap_err(),
+            "Not connected."
         );
     }
 }
