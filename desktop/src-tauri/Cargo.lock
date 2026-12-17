@@ -4081,6 +4081,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "keyring",
+ "minisign-verify",
  "notify",
  "opener",
  "percent-encoding",

@@ -56,3 +56,4 @@ strip = true
 [dev-dependencies]
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 tempfile = "3.27.0"
+minisign-verify = "0.3"

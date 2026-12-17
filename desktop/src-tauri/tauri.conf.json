@@ -34,8 +34,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACED-BY-THE-UPDATER-TASK",
-      "endpoints": ["https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest/download/latest.json"]
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJFN0RGMzMxN0RGODBFQUMKUldTc0R2aDlNZk45TG9OZTRXWGE1R2RZZWM5a21wUzkvQXArRlc5V241ckZMUnpsYVRBRWVmUE8K",
+      "endpoints": ["https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
     }
   }
 }

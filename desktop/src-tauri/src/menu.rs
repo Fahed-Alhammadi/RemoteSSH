@@ -132,13 +132,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             view.item(&MenuItemBuilder::with_id("devtools", "Toggle Developer Tools").build(app)?);
     }
     let view = view.build()?;
-    // Wired by the updater (Task 12); shown disabled until then.
     let help = SubmenuBuilder::new(app, "&Help")
-        .item(
-            &MenuItemBuilder::with_id("checkForUpdates", "Check for Updates…")
-                .enabled(false)
-                .build(app)?,
-        )
+        .item(&MenuItemBuilder::with_id("checkForUpdates", "Check for Updates…").build(app)?)
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&MenuItemBuilder::with_id("about", "About RemoteSSH").build(app)?)
         .build()?;
@@ -161,6 +156,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let window = app.get_webview_window("main");
     match id {
         "quit" => app.exit(0),
+        "checkForUpdates" => crate::updater::check_now(app),
         "resetZoom" | "zoomIn" | "zoomOut" => {
             let (Some(w), Some(zoom)) = (window, app.try_state::<Zoom>()) else {
                 return;

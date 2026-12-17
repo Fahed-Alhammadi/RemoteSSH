@@ -10,6 +10,7 @@ pub mod store;
 pub mod terminal;
 pub mod transfers;
 pub mod types;
+pub mod updater;
 pub mod util;
 pub mod window;
 
@@ -37,6 +38,8 @@ pub fn run() {
             let theme = window::theme(controller.settings().theme);
             app.manage(controller);
             app.manage(menu::Zoom(std::sync::Mutex::new(1.0)));
+
+            updater::start(app.handle());
 
             app.set_menu(menu::build(app.handle())?)?;
             app.on_menu_event(|app, event| menu::handle(app, event.id().as_ref()));
@@ -79,11 +82,24 @@ pub fn run() {
         .expect("error while building RemoteSSH");
     app.run(|app, event| {
         if let RunEvent::Exit = event {
-            if let Some(c) = app.try_state::<Controller>() {
-                tauri::async_runtime::block_on(c.shutdown());
-            }
+            shutdown(app);
+            // An update put off with Later is installed now (after the queue was saved).
+            updater::on_exit(app);
         }
     });
+}
+
+/// Saves the queue and closes connections, once: at exit, or before the Windows update installer
+/// ends the app (`updater`). Runs on its own thread, so it also works from inside the async runtime.
+pub fn shutdown(app: &tauri::AppHandle) {
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if DONE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    if let Some(c) = app.try_state::<Controller>() {
+        let c = c.inner().clone();
+        let _ = std::thread::spawn(move || tauri::async_runtime::block_on(c.shutdown())).join();
+    }
 }
 
 /// Only the app's own pages may load in the window; everything else is refused.

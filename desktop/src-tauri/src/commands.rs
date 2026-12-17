@@ -63,8 +63,15 @@ pub async fn getSettings(c: State<'_, Controller>) -> CmdResult<AppSettings> {
 }
 
 #[tauri::command]
-pub async fn saveSettings(c: State<'_, Controller>, settings: AppSettings) -> CmdResult<()> {
-    c.save_settings(settings).await
+pub async fn saveSettings(
+    app: tauri::AppHandle,
+    c: State<'_, Controller>,
+    settings: AppSettings,
+) -> CmdResult<()> {
+    c.save_settings(settings).await?;
+    // `checkForUpdates` applies without a restart.
+    crate::updater::settings_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
