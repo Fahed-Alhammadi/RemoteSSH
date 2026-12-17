@@ -40,7 +40,7 @@ export const api: RemoteSSHApi = {
   chooseKeyFile: () => invoke('chooseKeyFile'),
   chooseFolder: () => invoke('chooseFolder'),
 
-  connect: (siteID) => invoke('connect', { siteID }),
+  connect: (siteID) => invoke('connect', { siteId: siteID }),
   quickConnect: (host, user, password, port) => invoke('quickConnect', { host, user, password, port }),
   reconnect: () => invoke('reconnect'),
   disconnect: () => invoke('disconnect'),

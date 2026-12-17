@@ -7,7 +7,7 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(command_handler!())
+        .invoke_handler(commands::handler())
         .setup(|app| {
             // The window is built here (not in tauri.conf.json) so navigation can be blocked.
             let config = app

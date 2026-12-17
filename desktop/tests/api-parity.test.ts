@@ -2,12 +2,25 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { invokeMethods } from '../src/shared/api'
 
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
 describe('Tauri command list', () => {
   it('registers exactly the commands the renderer invokes', () => {
-    const source = readFileSync(new URL('../src-tauri/src/commands.rs', import.meta.url), 'utf8')
-    const body = /pub const COMMANDS: &\[&str\] = &\[([^\]]*)\]/.exec(source)?.[1] ?? ''
-    const rustCommands = [...body.matchAll(/"([A-Za-z]+)"/g)].map((m) => m[1])
+    const body = /define_commands! \{([^}]*)\}/.exec(read('../src-tauri/src/commands.rs'))?.[1] ?? ''
+    const rustCommands = [...body.matchAll(/\b([A-Za-z]+),/g)].map((m) => m[1])
     expect(rustCommands).toHaveLength(new Set(rustCommands).size)
     expect(new Set(rustCommands)).toEqual(new Set(invokeMethods))
+  })
+
+  it('sends only camelCase argument keys, one invoke per method', () => {
+    const calls = [...read('../src/api.ts').matchAll(/invoke\('(\w+)'(?:, \{([^}]*)\})?\)/g)]
+    expect(new Set(calls.map((c) => c[1]))).toEqual(new Set(invokeMethods))
+    for (const [, , args = ''] of calls) {
+      for (const part of args.split(',').map((p) => p.trim()).filter(Boolean)) {
+        const key = part.split(':')[0].trim()
+        expect(key, part).toMatch(/^[a-z][A-Za-z0-9]*$/)
+        expect(key, part).not.toMatch(/[A-Z]{2}/)
+      }
+    }
   })
 })
