@@ -560,7 +560,8 @@ fn parse_epsv(text: &str) -> Option<u16> {
 
 /// "227 Entering Passive Mode (h1,h2,h3,h4,p1,p2)" → the port (the address is ignored).
 fn parse_pasv(text: &str) -> Option<u16> {
-    let rest = &text[4.min(text.len())..];
+    // Skip the reply code; `get` because a byte index can fall inside a multi-byte character.
+    let rest = text.get(3..).unwrap_or("");
     let start = rest.find(|c: char| c.is_ascii_digit())?;
     let nums: Vec<u16> = rest[start..]
         .split(|c: char| !c.is_ascii_digit())
@@ -1872,6 +1873,12 @@ mod tests {
             Some(19 * 256 + 137)
         );
         assert_eq!(parse_pasv("227 Entering Passive Mode (1,2,3)"), None);
+        // Multi-byte text right after the code must not panic.
+        assert_eq!(parse_pasv("227é"), None);
+        assert_eq!(parse_pasv("22é"), None);
+        assert_eq!(parse_pasv("227Ü(1,2,3,4,0,21)"), Some(21));
+        assert_eq!(parse_epsv("229 é(|||é|)"), None);
+        assert_eq!(parse_pwd("257 \"é"), None);
         assert_eq!(
             parse_pwd(r#"257 "/a ""b"" c" is the current directory"#).as_deref(),
             Some(r#"/a "b" c"#)
