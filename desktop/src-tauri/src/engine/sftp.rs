@@ -641,7 +641,11 @@ impl SftpSession {
 
 /// The bandwidth limit's pause, cut short by a cancel (at low limits one chunk can wait a
 /// minute, and Stop must answer at once).
-async fn pace(throttle: &mut Throttle, n: usize, cancel: &CancellationToken) -> Result<()> {
+pub(super) async fn pace(
+    throttle: &mut Throttle,
+    n: usize,
+    cancel: &CancellationToken,
+) -> Result<()> {
     tokio::select! {
         _ = cancel.cancelled() => Err(SessionError::cancelled()),
         _ = throttle.consume(n) => Ok(()),
