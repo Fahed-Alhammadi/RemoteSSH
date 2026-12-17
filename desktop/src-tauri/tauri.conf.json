@@ -30,7 +30,32 @@
     "targets": ["nsis", "appimage", "deb"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "copyright": "© 2026 Fahed Alhammadi",
-    "license": "MIT"
+    "license": "MIT",
+    "publisher": "Fahed Alhammadi",
+    "category": "Utility",
+    "shortDescription": "SFTP, FTP and FTPS file transfer client",
+    "fileAssociations": [
+      {
+        "ext": ["remotessh"],
+        "name": "RemoteSSH sites",
+        "description": "RemoteSSH site list",
+        "mimeType": "application/x-remotessh",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libsecret-1-0"]
+      }
+    }
   },
   "plugins": {
     "updater": {
