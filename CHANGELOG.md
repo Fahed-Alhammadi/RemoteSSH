@@ -3,6 +3,11 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## Unreleased
+
+- macOS: Sparkle, the updater, is updated to 2.11.0.
+- Release workflow: `softprops/action-gh-release` is updated to 3.0.6.
+
 ## 2.0.0 (2026-12-17)
 
 **A new RemoteSSH for Windows and Linux: rebuilt with Tauri, about 3 MB to install instead of 110 MB or more.**
