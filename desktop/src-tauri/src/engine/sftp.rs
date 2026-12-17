@@ -446,7 +446,8 @@ impl SftpSession {
         }
     }
 
-    /// An interactive login shell on a PTY (xterm-256color), on this connection.
+    /// An interactive login shell on a PTY (xterm-256color), on this connection, within the
+    /// connect timeout.
     pub async fn open_shell(&self, cols: u32, rows: u32) -> Result<ShellChannel> {
         let start = async {
             let channel = self.handle.channel_open_session().await?;
@@ -456,9 +457,16 @@ impl SftpSession {
             channel.request_shell(true).await?;
             Ok::<_, russh::Error>(channel)
         };
-        start
-            .await
-            .map_err(|e| SessionError::Transient(format!("Could not start a shell: {e}")))
+        // A server that never answers must not hold the terminal forever (zero: no limit).
+        let timeout = self.ctx.options.connect_timeout;
+        let started = if timeout.is_zero() {
+            start.await
+        } else {
+            tokio::time::timeout(timeout, start).await.map_err(|_| {
+                SessionError::Transient("Timed out while starting the shell.".into())
+            })?
+        };
+        started.map_err(|e| SessionError::Transient(format!("Could not start a shell: {e}")))
     }
 
     fn sftp(&self) -> Result<&RawSftpSession> {

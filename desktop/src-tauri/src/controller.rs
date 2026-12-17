@@ -23,7 +23,7 @@ use crate::store::secrets::SecretStore;
 use crate::store::settings::SettingsStore;
 use crate::store::sites::SiteStore;
 use crate::store::tls_hosts::TlsHostsStore;
-use crate::terminal::Terminals;
+use crate::terminal::{ShellHost, Terminals};
 use crate::transfers::{chmod_entries, source_url, TransferHost, TransferManager};
 use crate::types::{
     AppSettings, ConnectResult, ConnectionInfo, ConnectionState, FileEntry, FtpEncryption,
@@ -92,6 +92,16 @@ pub struct Connected {
 #[async_trait]
 pub trait Connector: Send + Sync {
     async fn connect(&self, ctx: SessionContext) -> Result<Connected, SessionError>;
+
+    /// The terminal's own SSH connection (SFTP sites only).
+    async fn connect_shell(
+        &self,
+        _ctx: SessionContext,
+    ) -> Result<Arc<dyn ShellHost>, SessionError> {
+        Err(SessionError::Permanent(
+            "The terminal needs an SFTP (SSH) site.".into(),
+        ))
+    }
 }
 
 /// Real SFTP and FTP connections.
@@ -112,6 +122,15 @@ impl Connector for NetConnector {
                 Connected { session: s, closed }
             }
         })
+    }
+
+    async fn connect_shell(&self, ctx: SessionContext) -> Result<Arc<dyn ShellHost>, SessionError> {
+        if ctx.site.server_protocol != ServerProtocol::Sftp {
+            return Err(SessionError::Permanent(
+                "The terminal needs an SFTP (SSH) site.".into(),
+            ));
+        }
+        Ok(SftpSession::connect(ctx).await?)
     }
 }
 
@@ -385,6 +404,19 @@ impl Core {
                 .passwords
                 .insert(site.id.clone(), password.to_owned());
         }
+    }
+
+    /// A new SSH connection for a terminal, built like every other session (host-key checks,
+    /// keyboard-interactive and key files behave the same); it logs only errors.
+    async fn connect_shell(
+        self: &Arc<Self>,
+        site: Site,
+    ) -> Result<Arc<dyn ShellHost>, SessionError> {
+        let password = self.password_for(&site).await?;
+        let ctx = self.context(site.clone(), password.clone(), true);
+        let host = self.connector.connect_shell(ctx).await?;
+        self.connected(&site, &password);
+        Ok(host)
     }
 
     fn context(self: &Arc<Self>, site: Site, password: String, quiet: bool) -> SessionContext {
@@ -666,6 +698,20 @@ impl Controller {
                     }
                 }),
             );
+            let shell_core = weak.clone();
+            let terminal_ui = ui.clone();
+            let terminal_log = log.clone();
+            let terminals = Terminals::new(
+                Arc::new(move |site| {
+                    let core = shell_core.clone();
+                    Box::pin(async move {
+                        let core = core.upgrade().ok_or_else(cancelled)?;
+                        core.connect_shell(site).await
+                    })
+                }),
+                Arc::new(move |batch| terminal_ui.emit(events::TERMINAL, to_value(batch))),
+                Arc::new(move |text| terminal_log.error(format!("Terminal: {text}"))),
+            );
             Core {
                 ui: ui.clone(),
                 connector,
@@ -681,7 +727,7 @@ impl Controller {
                     Arc::new(Host(weak.clone())),
                     QueueStore::open(data_dir),
                 ),
-                terminals: Terminals::new(),
+                terminals,
                 edits,
                 log,
                 state: Mutex::default(),

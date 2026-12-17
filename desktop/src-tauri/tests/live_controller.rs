@@ -25,6 +25,8 @@ use std::time::Duration;
 struct AutoUi {
     controller: OnceLock<Controller>,
     asked: Mutex<Vec<String>>,
+    /// Every `event:terminal` batch.
+    terminal: Mutex<Vec<Value>>,
     home: PathBuf,
 }
 
@@ -41,6 +43,10 @@ impl FileShell for NoShell {
 #[async_trait]
 impl Ui for AutoUi {
     fn emit(&self, event: &str, payload: Value) {
+        if event == events::TERMINAL {
+            self.terminal.lock().unwrap().push(payload);
+            return;
+        }
         if event != events::PROMPT {
             return;
         }
@@ -94,6 +100,7 @@ fn app() -> App {
     let ui = Arc::new(AutoUi {
         controller: OnceLock::new(),
         asked: Mutex::default(),
+        terminal: Mutex::default(),
         home: data.path().to_path_buf(),
     });
     let c = Controller::new(
@@ -282,4 +289,87 @@ async fn ftpes_end_to_end_with_import_and_export() {
     let result = other.c.connect(state.sites[0].id.clone()).await.unwrap();
     assert!(result.connection.secure);
     other.c.disconnect().unwrap();
+}
+
+/// Output and `ended` values of terminal `id` so far.
+fn terminal_output(ui: &AutoUi, id: u32) -> (String, Vec<String>) {
+    let mut output = String::new();
+    let mut ended = Vec::new();
+    for batch in ui.terminal.lock().unwrap().iter() {
+        for e in batch.as_array().unwrap() {
+            if e["id"] == json!(id) {
+                output += e["data"].as_str().unwrap();
+                if let Some(end) = e["ended"].as_str() {
+                    ended.push(end.to_owned());
+                }
+            }
+        }
+    }
+    (output, ended)
+}
+
+async fn wait_for_output(ui: &AutoUi, id: u32, done: impl Fn(&str, &[String]) -> bool) -> String {
+    for _ in 0..200 {
+        let (output, ended) = terminal_output(ui, id);
+        if done(&output, &ended) {
+            return output;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!(
+        "terminal output never arrived: {:?}",
+        terminal_output(ui, id)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sftp_terminal_opens_in_the_folder_and_outlives_the_browse_session() {
+    let (Some(host), Some(key)) = (env("RSSH_SFTP_HOST"), env("RSSH_SFTP_KEY")) else {
+        eprintln!("skipped: RSSH_SFTP_HOST not set");
+        return;
+    };
+    let app = app();
+    let c = &app.c;
+    let site = make_site(SiteFields {
+        name: Some("Test SFTP".into()),
+        server_protocol: Some(ServerProtocol::Sftp),
+        host: Some(host),
+        port: env("RSSH_SFTP_PORT").map(|p| p.parse().unwrap()),
+        user: env("RSSH_SFTP_USER"),
+        logon_type: Some(LogonType::KeyFile),
+        key_file_path: Some(key),
+        ..Default::default()
+    });
+    c.save_sites(SitesUpdate {
+        sites: vec![site.clone()],
+        passwords: Default::default(),
+    })
+    .await
+    .unwrap();
+    c.connect(site.id.clone()).await.unwrap();
+
+    // A fresh folder whose name needs quoting; removed when the test ends.
+    let base = tempfile::tempdir().unwrap();
+    let dir = base.path().canonicalize().unwrap().join("it's a shell");
+    std::fs::create_dir(&dir).unwrap();
+    let dir = dir.to_string_lossy().into_owned();
+
+    let id = c.terminal_open(100, 30, Some(dir.clone())).await.unwrap();
+    // The terminal has its own connection: disconnecting the browser leaves it running.
+    c.disconnect().unwrap();
+    c.terminal_resize(id, 120, 40).unwrap();
+    c.terminal_input(id, "echo hi; pwd; echo \"cols=$(tput cols)\"\n".into())
+        .unwrap();
+    let pwd = format!("{dir}\r\n");
+    let output = wait_for_output(&app.ui, id, |o, _| o.contains("cols=120")).await;
+    assert!(output.contains("hi\r\n"), "{output:?}");
+    assert!(output.contains(&pwd), "{output:?}");
+    c.terminal_ack(id, output.encode_utf16().count() as u64)
+        .unwrap();
+
+    c.terminal_input(id, "exit\n".into()).unwrap();
+    wait_for_output(&app.ui, id, |_, ended| !ended.is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(terminal_output(&app.ui, id).1, ["exit 0"]);
+    c.shutdown().await;
 }

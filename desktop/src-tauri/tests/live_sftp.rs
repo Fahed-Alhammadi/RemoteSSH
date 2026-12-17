@@ -755,6 +755,8 @@ mod fake {
         pub rounds: Vec<Vec<(&'static str, bool)>>,
         pub expected: Vec<Vec<&'static str>>,
         pub password_method: bool,
+        /// Never answers a second session channel (the shell's; the first one is SFTP).
+        pub hold_shell: bool,
         /// What the SFTP server lists for any folder.
         pub names: Arc<Vec<Vec<u8>>>,
     }
@@ -763,6 +765,8 @@ mod fake {
         script: Script,
         round: usize,
         channels: HashMap<ChannelId, Channel<Msg>>,
+        opened: usize,
+        held: Vec<russh::server::ChannelOpenHandle>,
         pub log: Arc<Mutex<Vec<String>>>,
     }
 
@@ -940,6 +944,12 @@ mod fake {
             reply: russh::server::ChannelOpenHandle,
             _: &mut Session,
         ) -> Result<(), Self::Error> {
+            self.opened += 1;
+            if self.script.hold_shell && self.opened > 1 {
+                // Dropping the handle would refuse the channel; keeping it never answers.
+                self.held.push(reply);
+                return Ok(());
+            }
             self.channels.insert(channel.id(), channel);
             reply.accept().await;
             Ok(())
@@ -989,6 +999,8 @@ mod fake {
                     script: script.clone(),
                     round: 0,
                     channels: HashMap::new(),
+                    opened: 0,
+                    held: Vec::new(),
                     log: server_log.clone(),
                 };
                 let config = config.clone();
@@ -1024,6 +1036,7 @@ async fn keyboard_interactive_answers_only_the_password_prompt_itself() {
         ],
         expected: vec![vec![fake::PASSWORD], vec![fake::CODE]],
         password_method: false,
+        hold_shell: false,
         names: Arc::default(),
     })
     .await;
@@ -1058,6 +1071,7 @@ async fn keyboard_interactive_never_sends_the_saved_password_to_a_one_time_promp
         ],
         expected: vec![vec![fake::PASSWORD, fake::CODE], vec![fake::CODE]],
         password_method: false,
+        hold_shell: false,
         names: Arc::default(),
     })
     .await;
@@ -1077,6 +1091,7 @@ async fn a_dismissed_keyboard_interactive_prompt_cancels_the_login() {
         rounds: vec![vec![("Verification code:", false)]],
         expected: vec![vec![fake::CODE]],
         password_method: false,
+        hold_shell: false,
         names: Arc::default(),
     })
     .await;
@@ -1099,6 +1114,7 @@ async fn the_connect_timeout_waits_while_a_login_prompt_is_open() {
         rounds: vec![vec![("Verification code:", true)]],
         expected: vec![vec![fake::CODE]],
         password_method: false,
+        hold_shell: false,
         names: Arc::default(),
     })
     .await;
@@ -1121,6 +1137,7 @@ async fn tries_the_saved_password_before_keyboard_interactive() {
         rounds: vec![vec![("Verification code:", true)]],
         expected: vec![vec![fake::CODE]],
         password_method: true,
+        hold_shell: false,
         names: Arc::default(),
     })
     .await;
@@ -1143,6 +1160,7 @@ async fn a_wrong_answer_is_a_permanent_login_failure() {
         rounds: vec![vec![("Verification code:", true)]],
         expected: vec![vec!["something else"]],
         password_method: false,
+        hold_shell: false,
         names: Arc::default(),
     })
     .await;
@@ -1183,11 +1201,35 @@ async fn times_out_when_the_server_never_answers() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn times_out_when_the_server_never_starts_the_shell() {
+    let (port, _) = fake::serve(fake::Script {
+        hold_shell: true,
+        ..listing_script(Vec::new())
+    })
+    .await;
+    let c = kbd_context(port, TestPrompter::new(otp_answers), 1);
+    let session = SftpSession::connect(c.ctx.clone()).await.unwrap();
+    let started = Instant::now();
+    let err = tokio::time::timeout(Duration::from_secs(10), session.open_shell(80, 24))
+        .await
+        .expect("open_shell never gave up")
+        .err()
+        .unwrap();
+    assert_eq!(
+        err,
+        SessionError::Transient("Timed out while starting the shell.".into())
+    );
+    assert!(started.elapsed() < Duration::from_secs(3));
+    session.close().await;
+}
+
 fn listing_script(names: Vec<Vec<u8>>) -> fake::Script {
     fake::Script {
         rounds: vec![vec![("Password:", false)]],
         expected: vec![vec![fake::PASSWORD]],
         password_method: false,
+        hold_shell: false,
         names: Arc::new(names),
     }
 }
