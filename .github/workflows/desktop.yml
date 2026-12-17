@@ -97,18 +97,24 @@ jobs:
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-audit
+      # The advisory database is fetched first, so a fetch failure does not count as an advisory below.
+      - name: Fetch the advisory database
+        run: git clone --depth 1 https://github.com/rustsec/advisory-db.git ~/.cargo/advisory-db
       # Fails on vulnerabilities only; "unmaintained" warnings are printed but do not fail.
       - name: cargo audit
         id: cargo
-        run: cargo audit --file desktop/src-tauri/Cargo.lock
+        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock
       - name: npm audit (runtime dependencies)
         id: npm
         if: always()
         working-directory: desktop
         run: npm audit --omit=dev
-      # One open issue at a time: a later weekly failure with the issue still open adds nothing.
+      # Only when an audit itself failed (not an install or advisory-database fetch failure). One open issue at a
+      # time: a later weekly failure with the issue still open adds nothing.
       - name: Open an issue for the advisory
-        if: failure() && github.event_name == 'schedule'
+        if: >-
+          always() && github.event_name == 'schedule' &&
+          (steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
