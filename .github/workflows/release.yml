@@ -1,68 +1,396 @@
 name: Release
 
-# Push a tag like v1.2.0 to build every platform and publish one GitHub release with all the packages.
-# The app versions come from the tag. macOS is signed with a Developer ID and notarized.
-# The macOS job runs in the `desktop-release` environment (only v* tags may use it; no approval step), which holds MACOS_CERTIFICATE_P12 / MACOS_CERTIFICATE_PASSWORD and UPDATE_SIGNING_KEY. After
-# Windows and Linux are built it signs the Mac app and update-signatures.json(.sig) = the SHA-512 of every package,
-# signed with Ed25519 (scripts/sign-update.mjs); the Windows/Linux app installs only updates listed in it
-# (electron/src/main/updateSignature.ts).
+# Push a tag like v2.1.0 to build every platform and publish one GitHub release with all the packages.
+# The app versions come from the tag. Nothing is published if any job fails.
+# - desktop: builds the Tauri app (desktop/) for Windows x64 + arm64 (NSIS, per user) and Linux x64 + arm64
+#   (AppImage, .deb, built on Ubuntu 22.04). No secrets and no environment: build scripts, proc-macros and npm
+#   build tools run here, so the update key is never present.
+# - sign: a fresh job that runs no dependency code except the Tauri CLI (installed with --ignore-scripts). It signs
+#   each installer for the updater (*.sig, bound to the version) and writes latest.json
+#   (desktop/scripts/latest-json.mjs). On a tag it runs in the `desktop-release` environment (only v* tags may use
+#   it; no approval step) with a key derived at run time from UPDATE_SIGNING_KEY (scripts/tauri-update-key.mjs,
+#   which refuses a key that does not match plugins.updater.pubkey in tauri.conf.json). No other secret is involved.
+# - macos: the native Mac app, Developer ID signed and notarized (MACOS_CERTIFICATE_P12 / _PASSWORD, APPLE_API_*),
+#   and appcast.xml, the Sparkle feed signed with the same UPDATE_SIGNING_KEY.
+# - release: publishes the installers, latest.json, the Mac zip and appcast.xml.
+# - e2e-windows (manual runs only): installs the Windows x64 installer and runs desktop/e2e/ against local servers.
+# "Run workflow" (manual) is a dry run at the version in desktop/package.json: the same builds, signed with a
+# throwaway key, and latest.json written, all kept on the run as artifacts. No environment, no secrets, no release.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+  # aws-lc-sys (rustls' crypto) on Windows x64: use the crate's prebuilt NASM objects instead of installing NASM.
+  AWS_LC_SYS_PREBUILT_NASM: 1
+
 jobs:
-  electron:
-    name: Build ${{ matrix.target }}
+  desktop:
+    name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
+      fail-fast: false  # see every failing target; sign and release still need all four
       matrix:
         include:
-          - os: windows-latest
-            target: win
-            dist: windows
-          - os: ubuntu-latest
-            target: linux
-            dist: linux
+          - name: windows-x64
+            os: windows-latest
+            bundles: nsis
+          - name: windows-arm64
+            os: windows-11-arm
+            bundles: nsis
+          - name: linux-x64
+            os: ubuntu-22.04
+            bundles: appimage,deb
+          - name: linux-arm64
+            os: ubuntu-22.04-arm
+            bundles: appimage,deb
     defaults:
       run:
-        working-directory: electron
+        working-directory: desktop
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential file libssl-dev libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: electron/package-lock.json
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (branch, 2026-12-10)
+        with:
+          toolchain: stable
+      # The frontend build lists the Rust crates' licenses for About (scripts/notices.mjs).
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-about@0.9.3
       - run: npm ci
-      # The app version (and the update metadata) come from the tag, e.g. v1.2.0 → 1.2.0.
-      - run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
       - run: npm test
-      - run: npm run dist:${{ matrix.target }} -- --publish never
+      # The version comes from the tag (v2.1.0 -> 2.1.0); a manual run builds the version in package.json.
+      - name: Set the version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          if [ -n "$TAG" ]; then VERSION="${TAG#v}"; else VERSION="$(node -p "require('./package.json').version")"; fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$VERSION is not an X.Y.Z version"; exit 1
+          fi
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          sed -i -E '0,/^version = ".*"/s//version = "'"$VERSION"'"/' src-tauri/Cargo.toml
+          grep -q "^version = \"$VERSION\"" src-tauri/Cargo.toml
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      # No key here: the sign job signs the installers. createUpdaterArtifacts stays off: for NSIS, AppImage and
+      # .deb the installer itself is the update package, and the option would only add the .sig files.
+      - name: Build
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+        run: |
+          conf="$RUNNER_TEMP/release.conf.json"
+          printf '{"version":"%s"}' "$VERSION" > "$conf"
+          npm run tauri -- build --ci --bundles "$BUNDLES" --config "$conf"
+      # Exactly one package per bundle type of this runner, named for this version.
+      - name: Collect the packages
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+          NAME: ${{ matrix.name }}
+        run: |
+          out="$RUNNER_TEMP/packages"
+          mkdir -p "$out"
+          shopt -s nullglob
+          b=src-tauri/target/release/bundle
+          for bundle in ${BUNDLES//,/ }; do
+            case "$bundle" in
+              nsis) files=("$b"/nsis/*.exe) ;;
+              appimage) files=("$b"/appimage/*.AppImage) ;;
+              deb) files=("$b"/deb/*.deb) ;;
+              *) echo "::error::Unknown bundle $bundle"; exit 1 ;;
+            esac
+            if [ "${#files[@]}" -ne 1 ]; then
+              echo "::error::Expected one $bundle package, found ${#files[@]}: ${files[*]}"; exit 1
+            fi
+            case "$(basename "${files[0]}")" in
+              "RemoteSSH_${VERSION}_"*) ;;
+              *) echo "::error::${files[0]} is not named for version $VERSION"; exit 1 ;;
+            esac
+            cp "${files[0]}" "$out/"
+          done
+          {
+            echo "### $NAME packages"
+            echo
+            echo '| File | Size |'
+            echo '| --- | --- |'
+            for f in "$out"/*; do
+              bytes=$(wc -c < "$f" | tr -d ' ')
+              echo "| $(basename "$f") | $(( bytes / 1024 / 1024 )) MiB ($bytes bytes) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.dist }}
-          path: |
-            ${{ matrix.dist }}/dist/*.exe
-            ${{ matrix.dist }}/dist/*.AppImage
-            ${{ matrix.dist }}/dist/*.deb
-            ${{ matrix.dist }}/dist/*.tar.gz
-            ${{ matrix.dist }}/dist/*.blockmap
-            ${{ matrix.dist }}/dist/latest*.yml
+          name: desktop-${{ matrix.name }}
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+
+  sign:
+    name: Sign the updater packages
+    needs: desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Tag runs only: the environment holds UPDATE_SIGNING_KEY. A manual run uses no environment and a throwaway key.
+    environment: ${{ github.event_name == 'push' && 'desktop-release' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Only the Tauri CLI runs from node_modules, and no install script runs (the CLI needs none).
+      - name: Install the Tauri CLI
+        working-directory: desktop
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          path: ${{ runner.temp }}/packages
+          merge-multiple: true
+      - name: Version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          if [ -n "$TAG" ]; then VERSION="${TAG#v}"; else VERSION="$(node -p "require('./desktop/package.json').version")"; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      # The key exists only in this step: a 0600 file under RUNNER_TEMP, removed by the trap. Tag: derived from
+      # UPDATE_SIGNING_KEY by scripts/tauri-update-key.mjs (masked before anything is printed, never printed,
+      # refused unless it matches plugins.updater.pubkey). Manual run: a throwaway key from `tauri signer
+      # generate`, output discarded. The signature binds the app version (requireSignedVersion), as `tauri build`
+      # with createUpdaterArtifacts does.
+      - name: Sign
+        env:
+          RELEASE: ${{ github.event_name == 'push' }}
+          UPDATE_SIGNING_KEY: ${{ github.event_name == 'push' && secrets.UPDATE_SIGNING_KEY || '' }}
+          PACKAGES: ${{ runner.temp }}/packages
+        run: |
+          key="$RUNNER_TEMP/tauri.key"
+          trap 'rm -f -- "${key:?}" "${key:?}.pub"' EXIT
+          tauri=desktop/node_modules/.bin/tauri
+          if [ "$RELEASE" = true ]; then
+            [ -n "$UPDATE_SIGNING_KEY" ] || { echo "::error::The UPDATE_SIGNING_KEY secret is not set"; exit 1; }
+            printf '%s\n' "$UPDATE_SIGNING_KEY" | node scripts/tauri-update-key.mjs --out "$key"
+          else
+            echo "Dry run: signing with a throwaway key"
+            "$tauri" signer generate --ci --password "" --write-keys "$key" > /dev/null
+          fi
+          unset UPDATE_SIGNING_KEY
+          shopt -s nullglob
+          files=("$PACKAGES"/*.exe "$PACKAGES"/*.AppImage "$PACKAGES"/*.deb)
+          [ "${#files[@]}" -eq 6 ] || { echo "::error::Expected 6 packages, found ${#files[@]}"; exit 1; }
+          for f in "${files[@]}"; do
+            "$tauri" signer sign --private-key-path "$key" --password "" --app-version "$VERSION" "$f" > /dev/null
+            [ -s "$f.sig" ] || { echo "::error::No signature for $f"; exit 1; }
+            echo "Signed $(basename "$f")"
+          done
+      - name: Write latest.json
+        env:
+          PACKAGES: ${{ runner.temp }}/packages
+        run: |
+          node desktop/scripts/latest-json.mjs --dir "$PACKAGES" --version "$VERSION" \
+            --changelog CHANGELOG.md --out "$PACKAGES/latest.json"
+          ls -l "$PACKAGES"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-signed
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+
+  # Dry runs only ("Run workflow"): installs this run's Windows x64 installer and drives the installed app through
+  # tauri-driver + msedgedriver against throwaway local servers (Windows OpenSSH server with a demo user,
+  # pyftpdlib with explicit TLS; flows in desktop/e2e/). Uploads screenshots and a seen / failed list as the
+  # e2e-windows artifact. Never runs on a tag, and the release job does not wait for it.
+  #
+  # NOT WORKING YET (2026-12-17): install, OpenSSH demo user and FTP server work, but the WebDriver session never
+  # starts ("DevToolsActivePort file doesn't exist"). Seen on runs 50034069120 / 50037093201 (WebView2 and
+  # msedgedriver 158.0.4370.61): WebView2 applies msedgedriver's WEBVIEW2_USER_DATA_FOLDER but not its
+  # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (--remote-debugging-port=0); the browser process gets only the switches the
+  # app passes through the API (wry's --disable-features=... --autoplay-policy=...), also when the variable is set
+  # by hand. The app starts fine on its own. Next to try: let the app skip its own AdditionalBrowserArguments when
+  # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set (or append to it), or an older WebView2 runtime.
+  e2e-windows:
+    name: Windows x64 end-to-end (installed package)
+    if: github.event_name == 'workflow_dispatch'
+    needs: [desktop, sign]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      OUT: ${{ github.workspace }}\e2e-out
+      LOCAL_DIR: C:\Users\alex\Projects\acme-website
+      REMOTE_DIR: /C:/Users/alex/public_html
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-windows-x64
+          path: ${{ runner.temp }}\packages
+      - name: WebView2 before install
+        run: |
+          $k = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $v = (Get-ItemProperty $k -ErrorAction SilentlyContinue).pv
+          "WebView2 runtime before install: $(if ($v) { $v } else { 'not installed' })"
+          "WEBVIEW2_VERSION=$v" >> $env:GITHUB_ENV
+      - name: Install RemoteSSH (NSIS, per-user, silent)
+        run: |
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\packages" -Filter 'RemoteSSH_*_x64-setup.exe' | Select-Object -First 1
+          "Installer: $($setup.Name) $($setup.Length) bytes"
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $dir = "$env:LOCALAPPDATA\RemoteSSH"
+          Get-ChildItem $dir | Format-Table Name, Length
+          $exe = Get-ChildItem $dir -Filter *.exe | Where-Object Name -notmatch 'uninstall' | Select-Object -First 1
+          if (-not $exe) { throw 'RemoteSSH.exe not found under LOCALAPPDATA (per-user install)' }
+          "APP=$($exe.FullName)" >> $env:GITHUB_ENV
+          Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall |
+            Get-ItemProperty | Where-Object DisplayName -like 'RemoteSSH*' |
+            Format-List DisplayName, DisplayVersion, Publisher, InstallLocation
+      - name: Demo SFTP server (OpenSSH, user alex, PowerShell shell)
+        run: |
+          $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -First 1
+          if ($cap.State -ne 'Installed') { Add-WindowsCapability -Online -Name $cap.Name | Out-Null }
+          New-Item HKLM:\SOFTWARE\OpenSSH -Force | Out-Null
+          New-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -Force -PropertyType String `
+            -Value "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" | Out-Null
+          # A throwaway password for a throwaway user on a throwaway runner, masked in the log.
+          $pw = 'Demo-' + [guid]::NewGuid().ToString('N').Substring(0, 16) + '!'
+          "::add-mask::$pw"
+          # New-LocalUser, not `net user /add`: net asks a Y/N question for passwords over 14 characters and,
+          # with no answer, creates no user.
+          New-LocalUser -Name alex -Password (ConvertTo-SecureString $pw -AsPlainText -Force) `
+            -PasswordNeverExpires -AccountNeverExpires | Out-Null
+          Add-LocalGroupMember -Group Users -Member alex -ErrorAction SilentlyContinue
+          # The runner's sshd_config has `AllowGroups administrators "openssh users"`.
+          if (-not (Get-LocalGroup 'OpenSSH Users' -ErrorAction SilentlyContinue)) { New-LocalGroup 'OpenSSH Users' | Out-Null }
+          Add-LocalGroupMember -Group 'OpenSSH Users' -Member alex
+          "SSH_PW=$pw" >> $env:GITHUB_ENV
+          Start-Service sshd
+          # One login creates C:\Users\alex (the profile) before the demo files go in.
+          python -m pip install --quiet paramiko
+          $env:SSH_PW = $pw
+          python -I -c "import os, paramiko; c = paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy()); c.connect('127.0.0.1', username='alex', password=os.environ['SSH_PW'], look_for_keys=False, allow_agent=False); print(c.exec_command('whoami')[1].read().decode().strip()); c.close()"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path C:\Users\alex)) {
+            Get-LocalUser alex | Format-List Name, Enabled, PasswordRequired
+            Select-String -Path "$env:ProgramData\ssh\sshd_config" -Pattern '^\s*(Match|PasswordAuthentication|AllowGroups|DenyUsers|AllowUsers)' -ErrorAction SilentlyContinue
+            Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 20 -ErrorAction SilentlyContinue | Format-Table TimeCreated, Message -Wrap
+            throw 'SSH login as alex failed, or the profile C:\Users\alex was not created'
+          }
+          python -I desktop/e2e/demo_site.py C:\Users\alex\public_html remote
+          New-Item C:\Users\alex\logs -ItemType Directory -Force | Out-Null
+          @(
+            '203.0.113.7 - - [17/Dec/2026:08:58:02 +0000] "GET /pricing.html HTTP/1.1" 200 10702',
+            '203.0.113.24 - - [17/Dec/2026:08:58:40 +0000] "GET /index.html HTTP/1.1" 200 13489',
+            '198.51.100.9 - - [17/Dec/2026:08:59:13 +0000] "GET /contact.html HTTP/1.1" 200 6081'
+          ) | Set-Content C:\Users\alex\logs\access.log
+          icacls C:\Users\alex /grant 'alex:(OI)(CI)F' /T /Q | Out-Null
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 demo`n127.0.0.1 files.demo"
+          python -I desktop/e2e/demo_site.py $env:LOCAL_DIR local
+      - name: Test FTP server (explicit TLS, self-signed)
+        run: |
+          python -m pip install --quiet pyftpdlib pyopenssl
+          $w = "$env:RUNNER_TEMP\ftp"
+          New-Item "$w\root" -ItemType Directory -Force | Out-Null
+          python -I desktop/e2e/demo_site.py "$w\root" remote
+          python -I -c @"
+          import datetime, sys
+          from cryptography import x509
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import rsa
+          from cryptography.x509.oid import NameOID
+          key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+          name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'localhost')])
+          now = datetime.datetime.now(datetime.timezone.utc)
+          cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                  .serial_number(x509.random_serial_number()).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
+                  .sign(key, hashes.SHA256()))
+          open(sys.argv[1], 'wb').write(cert.public_bytes(serialization.Encoding.PEM))
+          open(sys.argv[2], 'wb').write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
+          "@ "$w\ftp.crt" "$w\ftp.key"
+          Start-Process python -ArgumentList '-I', 'scripts/test-ftpserver.py', "$w\root", "$w\ftp.crt", "$w\ftp.key" -WindowStyle Hidden
+      - name: tauri-driver and a matching msedgedriver
+        run: |
+          cargo install tauri-driver --version 2.2.0 --locked
+          $v = $env:WEBVIEW2_VERSION
+          if (-not $v) {
+            $v = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+          }
+          "WebView2 $v"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile "$env:RUNNER_TEMP\edgedriver.zip"
+          Expand-Archive "$env:RUNNER_TEMP\edgedriver.zip" "$env:RUNNER_TEMP\edgedriver" -Force
+          New-Item $env:OUT -ItemType Directory -Force | Out-Null
+          Start-Process tauri-driver -ArgumentList '--native-driver', "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" -WindowStyle Hidden `
+            -RedirectStandardOutput "$env:OUT\tauri-driver.out.txt" -RedirectStandardError "$env:OUT\tauri-driver.err.txt"
+          Start-Sleep 3
+      - name: Run the flows (light, every flow)
+        env:
+          THEME: light
+          FULL: '1'
+        run: |
+          python -I desktop/e2e/seed_data.py "$env:APPDATA\app.remotessh.RemoteSSH" light $env:LOCAL_DIR $env:REMOTE_DIR demo 22 -
+          python -I desktop/e2e/windows_flow.py
+      - name: Screenshots (dark)
+        env:
+          THEME: dark
+          FULL: '0'
+        run: |
+          # Fresh certificate prompt and demo files; the trusted host key and the saved password stay.
+          Remove-Item "$env:APPDATA\app.remotessh.RemoteSSH\certificates.json", "$env:APPDATA\app.remotessh.RemoteSSH\tls-hosts.json" -ErrorAction SilentlyContinue
+          Remove-Item $env:LOCAL_DIR -Recurse -Force
+          python -I desktop/e2e/demo_site.py $env:LOCAL_DIR local
+          Remove-Item C:\Users\alex\public_html -Recurse -Force
+          python -I desktop/e2e/demo_site.py C:\Users\alex\public_html remote
+          python -I desktop/e2e/seed_data.py "$env:APPDATA\app.remotessh.RemoteSSH" dark $env:LOCAL_DIR $env:REMOTE_DIR demo 22 -
+          python -I desktop/e2e/windows_flow.py
+      - name: WebView2 after install
+        if: always()
+        run: |
+          $v = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+          "WebView2 runtime after install: $v (before: $env:WEBVIEW2_VERSION)"
+          New-Item $env:OUT -ItemType Directory -Force | Out-Null
+          "before=$env:WEBVIEW2_VERSION after=$v" | Set-Content "$env:OUT\webview2.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-windows
+          path: ${{ github.workspace }}\e2e-out
+          if-no-files-found: warn
 
   macos:
-    name: Build macOS and sign the release
-    needs: electron
+    name: Build macOS
+    # Signing needs the desktop-release environment, which only v* tags may use, so a manual run skips the Mac
+    # app (macos.yml builds and tests it on every change).
+    if: github.event_name == 'push'
     runs-on: macos-15
+    timeout-minutes: 90
     environment: desktop-release
     defaults:
       run:
         working-directory: macos
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Releases are signed with the Developer ID certificate in the MACOS_CERTIFICATE_P12 secret (base64 .p12),
       # which goes into a throwaway keychain for this run only.
       - name: Import signing certificate
@@ -124,39 +452,39 @@ jobs:
             macos/dist/*.zip
             macos/dist/appcast.xml
           if-no-files-found: error
-      # update-signatures.json lists the SHA-512 of every package of the release (Windows, Linux and the Mac zip).
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: ${{ runner.temp }}/signed
-          merge-multiple: true
-      - name: Sign the update list
-        working-directory: .
-        env:
-          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          SIGNED: ${{ runner.temp }}/signed
-        run: |
-          node scripts/sign-update.mjs "$SIGNED" app.remotessh.RemoteSSH "${GITHUB_REF_NAME#v}" electron/src/main/updateSignature.ts
-          mkdir -p "$RUNNER_TEMP/sig" && mv "$SIGNED"/update-signatures.json* "$RUNNER_TEMP/sig"/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: signatures
-          path: ${{ runner.temp }}/sig/update-signatures.json*
-          if-no-files-found: error
 
   release:
-    needs: [electron, macos]
+    if: github.event_name == 'push'
+    needs: [sign, macos]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: artifacts
-          merge-multiple: true
+          name: desktop-signed
+          path: ${{ runner.temp }}/artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: ${{ runner.temp }}/artifacts
+      # latest.json carries the signatures, so the .sig files are not published themselves.
+      - name: Check the files
+        env:
+          ARTIFACTS: ${{ runner.temp }}/artifacts
+        run: |
+          rm -f -- "${ARTIFACTS:?}"/*.sig
+          v="${GITHUB_REF_NAME#v}"
+          for f in latest.json appcast.xml "RemoteSSH-$v-macos.zip"; do
+            test -f "$ARTIFACTS/$f" || { echo "::error::$f is missing"; exit 1; }
+          done
+          ls -l "$ARTIFACTS"
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           name: ${{ github.ref_name }}
           draft: false
-          make_latest: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
           generate_release_notes: true
-          files: artifacts/*
+          files: ${{ runner.temp }}/artifacts/*

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RemoteSSH site lists (.remotessh, JSON). Installed to /usr/share/mime/packages by the .deb;
+     shared-mime-info's dpkg trigger updates the MIME database. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-remotessh">
+    <comment>RemoteSSH site list</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.remotessh"/>
+  </mime-type>
+</mime-info>

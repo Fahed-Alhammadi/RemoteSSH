@@ -4,12 +4,11 @@ macos/.build/
 macos/.swiftpm/
 macos/dist/
 *.xcodeproj
-# Windows / Linux app (shared Electron code, packaged by windows/ and linux/)
-electron/node_modules/
-electron/out/
-electron/dist/
-windows/dist/
-linux/dist/
+# Tauri app (Windows/Linux)
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
 # Local Claude Code notes (not published)
 CLAUDE.md
 .claude/

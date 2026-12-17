@@ -1,0 +1,126 @@
+name: Desktop
+
+# The Tauri app for Windows and Linux (desktop/), when its code changes:
+# - test (Ubuntu 22.04 and Windows): unit tests, type check, frontend build, rustfmt, clippy, cargo test;
+#   on Ubuntu also the live SFTP/FTP/FTPES tests against throwaway local servers (scripts/test-servers.sh).
+# - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly; the weekly run opens one
+#   issue when it finds an advisory.
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'scripts/**', 'LICENSE', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['desktop/**', 'scripts/**', 'LICENSE', '.github/workflows/desktop.yml']
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # aws-lc-sys (rustls' crypto) on Windows x64: use the crate's prebuilt NASM objects instead of installing NASM.
+  AWS_LC_SYS_PREBUILT_NASM: 1
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    if: github.event_name != 'schedule'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential file libssl-dev libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf openssh-server
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (branch, 2026-12-10)
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop/src-tauri
+      # The frontend build lists the Rust crates' licenses for About (scripts/notices.mjs).
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-about@0.9.3
+      - run: npm ci
+      - run: npm test
+      - run: npx tsc --noEmit
+      # Also needed before cargo: the app embeds the built frontend (dist/).
+      - run: npm run build
+      - run: cargo fmt --check
+        working-directory: desktop/src-tauri
+      - run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: desktop/src-tauri
+      - run: cargo test --locked
+        working-directory: desktop/src-tauri
+      - name: Live SFTP/FTP/FTPES tests
+        if: runner.os == 'Linux'
+        working-directory: desktop/src-tauri
+        run: ../../scripts/test-servers.sh cargo test --locked --test live_sftp --test live_ftp --test live_controller
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The weekly run opens an issue when it finds an advisory.
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-audit
+      # The advisory database is fetched first, so a fetch failure does not count as an advisory below.
+      - name: Fetch the advisory database
+        run: git clone --depth 1 https://github.com/rustsec/advisory-db.git ~/.cargo/advisory-db
+      # Fails on vulnerabilities only; "unmaintained" warnings are printed but do not fail.
+      - name: cargo audit
+        id: cargo
+        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock
+      - name: npm audit (runtime dependencies)
+        id: npm
+        if: always()
+        working-directory: desktop
+        run: npm audit --omit=dev
+      # Only when an audit itself failed (not an install or advisory-database fetch failure). One open issue at a
+      # time: a later weekly failure with the issue still open adds nothing.
+      - name: Open an issue for the advisory
+        if: >-
+          always() && github.event_name == 'schedule' &&
+          (steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Security audit: vulnerable desktop dependency"
+          open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')"
+          if [ "$open" != "0" ]; then echo "An audit issue is already open"; exit 0; fi
+          gh issue create --title "$title" --body "The weekly \`cargo audit\` / \`npm audit --omit=dev\` of desktop/ found an advisory: $RUN_URL"

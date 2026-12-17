@@ -1,0 +1,58 @@
+[package]
+name = "remotessh"
+version = "2.0.0"
+description = "SFTP, FTP and FTPS file transfer client"
+authors = ["Fahed Alhammadi"]
+license = "MIT"
+repository = "https://github.com/Fahed-Alhammadi/RemoteSSH"
+edition = "2021"
+rust-version = "1.89"
+
+[lib]
+name = "remotessh_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-os = "2"
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1.20.0", features = ["v4"] }
+percent-encoding = "2.3.2"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+sha2 = "0.11"
+base64 = "0.23.1"
+chrono = "0.4.46"
+thiserror = "2.0.21"
+tokio = { version = "1.53.4", features = ["rt", "time", "sync", "macros", "test-util", "rt-multi-thread", "net", "fs", "io-util"] }
+async-trait = "0.1.92"
+tokio-util = "0.7.19"
+russh = "0.66.2"
+russh-sftp = "4.0.0"
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+webpki-roots = "1.0.12"
+x509-parser = "0.18.1"
+rustls-webpki = { version = "0.103.17", default-features = false, features = ["std"] }
+trash = "5.4.2"
+opener = { version = "0.9.0", features = ["reveal"] }
+notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[dev-dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+tempfile = "3.27.0"
+minisign-verify = "0.3"

@@ -3,18 +3,32 @@
 # Merging an update only runs CI; nothing is released until a release tag is pushed.
 version: 2
 updates:
-  # Electron app (Windows/Linux).
+  # Windows/Linux app (Tauri): frontend and build tools.
   - package-ecosystem: npm
-    directory: /electron
+    directory: /desktop
     schedule:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "electron"
+      prefix: "desktop"
     groups:
-      # One PR for all minor/patch bumps; major bumps (Electron, React, Vite…) stay separate.
+      # One PR for all minor/patch bumps; major bumps (React, Vite, TypeScript…) stay separate.
       npm-minor-patch:
+        update-types: [minor, patch]
+
+  # Windows/Linux app (Tauri): Rust crates.
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "desktop"
+    groups:
+      # One PR for all minor/patch bumps; major bumps stay separate.
+      cargo-minor-patch:
         update-types: [minor, patch]
 
   # Mac app (SwiftPM).

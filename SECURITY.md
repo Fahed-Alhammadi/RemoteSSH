@@ -8,8 +8,10 @@ Only the [latest release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/
 
 | Version | Supported |
 | --- | --- |
-| Latest release | ✅ |
-| Older releases | ❌ |
+| 2.0.x | ✅ |
+| 1.x and older | ❌ |
+
+RemoteSSH 1.x for Windows and Linux does not update itself to 2.0. Uninstall it and install 2.0 (see the [README](README.md#updating-from-1x-on-windows-and-linux)).
 
 ## Reporting a vulnerability
 
@@ -17,20 +19,20 @@ Only the [latest release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/
 
 Report it privately through GitHub instead:
 
-1. Go to the repository's [Security tab](https://github.com/Fahed-Alhammadi/RemoteSSH/security).
+1. Go to the repository's [Security tab](https://github.com/Fahed-Alhammadi/RemoteSSH/security/advisories/new).
 2. Choose **Report a vulnerability**.
 3. Fill in the form. Only the maintainer can see it.
 
-Helpful details:
+What to include:
 
 - The app and version (*About RemoteSSH*), and your operating system.
 - The protocol involved (SFTP, FTP, FTPS) and any relevant site settings.
 - Steps to reproduce, a proof of concept, or a minimal test server setup.
 - What an attacker could achieve, and under which conditions (for example a malicious server, a network attacker, or a hostile file name).
 
-Please leave out real passwords, private keys and server addresses. If a reproduction needs a server, a local one is ideal: `scripts/test-servers.sh` starts throwaway SFTP and FTP servers.
+What not to include: real passwords, private keys and server addresses. If a reproduction needs a server, a local one is ideal: `scripts/test-servers.sh` starts throwaway SFTP and FTP servers.
 
-## What to expect
+## What happens next
 
 RemoteSSH is maintained by one person in their spare time, so these are goals rather than guarantees:
 
@@ -44,11 +46,12 @@ Please give us a reasonable chance to release a fix before disclosing the proble
 
 In scope:
 
-- The macOS app (`macos/`) and the Windows/Linux Electron app (`electron/`).
+- The macOS app (`macos/`) and the Windows and Linux app (`desktop/`).
 - Host key and certificate checks, TLS handling and downgrade protection.
 - Storage of passwords, known hosts, trusted certificates and `.remotessh` site files.
 - Anything a malicious server can cause: file names, listings, terminal output, transfers that write outside the chosen folder.
-- The update mechanism and the release workflows in `.github/workflows/`.
+- The Windows and Linux app's interface boundary: its content security policy, the Tauri capabilities it grants to its window, and the rule that the window only shows the app's own page.
+- The update mechanism (Sparkle on macOS, the Tauri updater on Windows and Linux) and the release workflows in `.github/workflows/`.
 - The project website in `Website/`.
 
 Out of scope:
@@ -59,9 +62,17 @@ Out of scope:
 - The known limitations listed below.
 - Problems in third-party dependencies that don't affect RemoteSSH. If they do, a report here is welcome; please also report them upstream.
 
+## Running RemoteSSH safely
+
+- **Download it only from the [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases) or the [website](https://fahed-alhammadi.github.io/RemoteSSH/).** The release page lists each file's SHA-256 checksum.
+- **Keep automatic updates on.** Updates are installed only if they carry the release's signature: EdDSA through Sparkle on macOS, and on Windows and Linux an Ed25519 (minisign) signature made for that exact version.
+- **Check host keys and certificates** the first time you connect, and take a "changed" warning seriously.
+- **Prefer SFTP or FTPS** over plain FTP, and keep *TLS if available* or stricter on FTP sites.
+- **Use a system keyring.** Passwords are saved in the macOS Keychain, Windows Credential Manager, or the Secret Service on Linux. Exported `.remotessh` files contain passwords only if you choose so; treat such a file like a password.
+
 ## Known limitations
 
-- **Windows builds are not code-signed.** Windows shows *Unknown publisher*, and in-app updates on Windows are checked against the SHA-512 hash published in the same release rather than a code signature. The release page lists each file's SHA-256 checksum for manual verification.
-- **Linux without a keyring.** When no Secret Service or KWallet is available, passwords are not saved at all, and RemoteSSH asks for them when you connect.
+- **Windows and Linux builds are not code-signed.** Windows shows *Unknown publisher*, and SmartScreen may warn the first time. In-app updates are still checked against the release's Ed25519 signature. The release page lists each file's SHA-256 checksum for manual verification.
+- **Linux without a keyring.** When no Secret Service is available, passwords are not saved at all, and RemoteSSH asks for them when you connect.
 
 See the [Security section of the README](README.md#security) for how RemoteSSH protects connections and stored data.
