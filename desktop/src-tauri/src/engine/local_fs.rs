@@ -208,11 +208,13 @@ fn mode_string(_: &std::fs::Metadata) -> String {
     String::new()
 }
 
+/// Windows: the hidden attribute, and dot files too, as everywhere else (Electron's file pane
+/// hides dot names on every platform).
 #[cfg(windows)]
-fn is_hidden(md: &std::fs::Metadata, _name: &str) -> bool {
+fn is_hidden(md: &std::fs::Metadata, name: &str) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-    md.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0
+    name.starts_with('.') || md.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0
 }
 
 #[cfg(not(windows))]
@@ -511,17 +513,18 @@ mod tests {
     }
     impl FileShell for Fake {
         fn open(&self, p: &Path) -> Result<()> {
-            self.calls
-                .borrow_mut()
-                .push(format!("open {}", p.display()));
+            self.calls.borrow_mut().push(call("open", p));
             Ok(())
         }
         fn reveal(&self, p: &Path) -> Result<()> {
-            self.calls
-                .borrow_mut()
-                .push(format!("reveal {}", p.display()));
+            self.calls.borrow_mut().push(call("reveal", p));
             Ok(())
         }
+    }
+
+    /// "open <path>" with the platform's own separator ("/d/a" here is "/d\\a" on Windows).
+    fn call(verb: &str, p: &Path) -> String {
+        format!("{verb} {}", p.display())
     }
 
     fn names(l: &LocalListing) -> Vec<String> {
@@ -586,8 +589,12 @@ mod tests {
 
     #[test]
     fn resolves_dots_and_stops_at_the_root() {
-        let r = resolve(Path::new("/a/b/../c/./d"));
-        assert_eq!(r, Path::new("/a/c/d"));
+        // Absolute already on Unix; on Windows "/a" is on the current drive ("D:\\a").
+        let abs = |p: &str| std::path::absolute(p).unwrap();
+        assert_eq!(resolve(Path::new("/a/b/../c/./d")), abs("/a/c/d"));
+        assert_eq!(resolve(Path::new("/a/b/..")), abs("/a"));
+        #[cfg(windows)]
+        assert_eq!(resolve(Path::new("C:\\..\\..")), Path::new("C:\\"));
         #[cfg(unix)]
         {
             assert_eq!(resolve(Path::new("/../..")), Path::new("/"));
@@ -654,13 +661,20 @@ mod tests {
         .unwrap();
         assert_eq!(
             *fake.calls.borrow(),
-            ["open /d/a.txt", "reveal /d/run.EXE", "open /d/x.sh.desktop"]
+            [
+                call("open", &dir.join("a.txt")),
+                call("reveal", &dir.join("run.EXE")),
+                call("open", &dir.join("x.sh.desktop"))
+            ]
         );
         fake.calls.borrow_mut().clear();
         local_open(dir, &n(&["x.desktop", "b.pdf"]), &fake, Platform::Unix).unwrap();
         assert_eq!(
             *fake.calls.borrow(),
-            ["reveal /d/x.desktop", "open /d/b.pdf"]
+            [
+                call("reveal", &dir.join("x.desktop")),
+                call("open", &dir.join("b.pdf"))
+            ]
         );
         fake.calls.borrow_mut().clear();
         assert!(local_open(dir, &n(&["../etc"]), &fake, Platform::Unix).is_err());
@@ -673,7 +687,10 @@ mod tests {
         let dir = Path::new("/d");
         local_reveal(dir, &["a".into(), "b".into()], &fake).unwrap();
         local_reveal(dir, &[], &fake).unwrap();
-        assert_eq!(*fake.calls.borrow(), ["reveal /d/a", "open /d"]);
+        assert_eq!(
+            *fake.calls.borrow(),
+            [call("reveal", &dir.join("a")), call("open", dir)]
+        );
     }
 
     // Moves a file into the real Trash, so it stays out of normal runs on a developer machine.

@@ -88,7 +88,11 @@ mod tests {
 
     #[test]
     fn accepts_windows_line_endings() {
-        let text = fixture("ed25519-v3.ppk").replace('\n', "\r\n");
+        // As PuTTYgen writes it on Windows. Normalised first, in case a checkout already has CRLF.
+        let text = fixture("ed25519-v3.ppk")
+            .replace("\r\n", "\n")
+            .replace('\n', "\r\n");
+        assert!(text.contains("\r\n") && !text.contains("\r\r"));
         assert!(is_ppk(&text));
         same_public_key(&parse(&text, None).unwrap(), "ed25519-v3.pub");
     }
