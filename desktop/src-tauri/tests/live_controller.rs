@@ -370,6 +370,7 @@ async fn sftp_terminal_opens_in_the_folder_and_outlives_the_browse_session() {
     c.terminal_input(id, "exit\n".into()).unwrap();
     wait_for_output(&app.ui, id, |_, ended| !ended.is_empty()).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(terminal_output(&app.ui, id).1, ["exit 0"]);
+    // A clean exit reads "closed", as in Electron.
+    assert_eq!(terminal_output(&app.ui, id).1, ["closed"]);
     c.shutdown().await;
 }

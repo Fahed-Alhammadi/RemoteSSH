@@ -151,9 +151,10 @@ impl Shared {
                 return; // Closed by the user: nothing more to report.
             };
             shell.stop.cancel();
+            // As in Electron: a clean exit (0) or no status at all reads "closed".
             let ended = match exit {
-                Some(code) => format!("exit {code}"),
-                None => "closed".to_owned(),
+                Some(code) if code != 0 => format!("exit {code}"),
+                _ => "closed".to_owned(),
             };
             st.ended.push(TerminalEvent {
                 id: id.into(),
@@ -891,7 +892,7 @@ mod tests {
             [TerminalEvent {
                 id: id.into(),
                 data: "bye\r\n".into(),
-                ended: Some("exit 0".into())
+                ended: Some("closed".into())
             }]
         );
         assert!(c.record.host_closed.load(SeqCst));
@@ -900,7 +901,7 @@ mod tests {
         f.terminals.input(id, "x".into());
         f.terminals.close(id);
         settle().await;
-        assert_eq!(f.ended(id), ["exit 0"]);
+        assert_eq!(f.ended(id), ["closed"]);
         assert!(c.writes().is_empty());
     }
 
