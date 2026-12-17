@@ -1167,3 +1167,34 @@ async fn plain_list_fallback_still_works_without_mlsd() {
     assert_eq!(names, ["a.txt"]);
     session.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_over_one_mebibyte_closes_the_session_with_a_plain_message() {
+    // 40 lines of 50 KiB (2 MB): each line is allowed, the reply is not.
+    let mut reply = b"257-here\r\n".to_vec();
+    for _ in 0..40 {
+        reply.push(b' ');
+        reply.extend(std::iter::repeat_n(b'x', 50 * 1024));
+        reply.extend_from_slice(b"\r\n");
+    }
+    reply.extend_from_slice(b"257 \"/\" done\r\n");
+    let server = fake::serve(fake::Script {
+        pwd_reply: Some(reply),
+        ..Default::default()
+    })
+    .await;
+    let c = context(
+        fake_site(server.port, FtpEncryption::Plain),
+        "s3cret",
+        TestPrompter::answering("reject"),
+        5,
+    );
+    let session = FtpSession::connect(c.ctx.clone()).await.unwrap();
+    let err = session.pwd().await.unwrap_err();
+    assert!(
+        err.to_string().contains("reply that is too long"),
+        "{err:?}"
+    );
+    assert!(err.is_permanent(), "{err:?}");
+    assert!(session.is_closed());
+}

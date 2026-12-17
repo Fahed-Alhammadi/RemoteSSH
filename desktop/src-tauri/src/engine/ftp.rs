@@ -52,7 +52,7 @@ use std::sync::{Arc, Mutex as StdMutex, Weak};
 use std::time::Duration;
 use tokio::io::{
     AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWrite,
-    AsyncWriteExt, BufReader, BufWriter, ReadHalf, WriteHalf,
+    AsyncWriteExt, BufReader, BufWriter, WriteHalf,
 };
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
@@ -65,6 +65,11 @@ const KEEPALIVE_CHECK: Duration = Duration::from_secs(10);
 /// Longest reply line accepted (a hostile server cannot make us buffer without limit).
 const MAX_LINE: usize = 64 * 1024;
 const MAX_REPLY_LINES: usize = 10_000;
+/// Most bytes in one (multi-line) reply: real replies (FEAT, HELP, STAT) are a few KiB.
+const MAX_REPLY_BYTES: usize = 1024 * 1024;
+/// Replies waiting for a command; when full the reader stops reading, so TCP backpressure
+/// stops a server that streams replies nobody asked for.
+const REPLY_QUEUE: usize = 32;
 const CHUNK: usize = 64 * 1024;
 
 // ---------------------------------------------------------------------------------------------
@@ -522,16 +527,18 @@ async fn read_reply<R: AsyncBufRead + Unpin>(r: &mut R) -> io::Result<Reply> {
             )
         })?;
     let mut lines = vec![first.clone()];
+    let mut bytes = first.len();
     if first.as_bytes().get(3) == Some(&b'-') {
         let end = format!("{code:03} ");
         loop {
             let line = read_line(r).await?;
             let done = line.starts_with(&end) || line == end.trim_end();
+            bytes += line.len() + 1;
             lines.push(line);
             if done {
                 break;
             }
-            if lines.len() > MAX_REPLY_LINES {
+            if lines.len() > MAX_REPLY_LINES || bytes > MAX_REPLY_BYTES {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "The server sent a reply that is too long.",
@@ -793,7 +800,7 @@ async fn verify_certificate(ctx: &SessionContext, tls: &Tls) -> Result<[u8; 32]>
 /// reader task (which also notices a connection the server closed).
 struct Control {
     writer: WriteHalf<BufReader<BoxIo>>,
-    replies: mpsc::UnboundedReceiver<Reply>,
+    replies: ReplyReceiver,
 }
 
 const LIST_UNKNOWN: u8 = 0;
@@ -812,6 +819,8 @@ pub struct FtpSession {
     closed: watch::Receiver<bool>,
     shutdown: CancellationToken,
     reader: AbortHandle,
+    /// Why the reader stopped, when the server sent something that is not a valid reply.
+    failure: Arc<StdMutex<Option<String>>>,
     last_activity: StdMutex<Instant>,
     use_pasv: AtomicBool,
     list_mode: AtomicU8,
@@ -969,9 +978,16 @@ impl FtpSession {
         let (read, writer) = tokio::io::split(setup.io);
         let (closed_tx, closed) = watch::channel(false);
         let closed_tx = Arc::new(closed_tx);
-        let (tx, replies) = mpsc::unbounded_channel();
-        let reader =
-            tokio::spawn(read_replies(read, tx, closed_tx.clone(), ctx.log.clone())).abort_handle();
+        let (tx, replies) = reply_channel();
+        let failure = Arc::new(StdMutex::new(None));
+        let reader = tokio::spawn(read_replies(
+            read,
+            tx,
+            closed_tx.clone(),
+            ctx.log.clone(),
+            failure.clone(),
+        ))
+        .abort_handle();
         let session = Arc::new(FtpSession {
             ctx: ctx.clone(),
             secure,
@@ -984,6 +1000,7 @@ impl FtpSession {
             closed,
             shutdown: CancellationToken::new(),
             reader,
+            failure,
             last_activity: StdMutex::new(Instant::now()),
             use_pasv: AtomicBool::new(false),
             list_mode: AtomicU8::new(LIST_UNKNOWN),
@@ -1094,7 +1111,11 @@ impl FtpSession {
             }
             Ok(None) => {
                 self.shut();
-                Err(closed_error())
+                match self.failure.lock().unwrap().clone() {
+                    // A protocol violation (a reply too long, not FTP): retrying cannot help.
+                    Some(why) => Err(SessionError::Permanent(why)),
+                    None => Err(closed_error()),
+                }
             }
             Err(_) => {
                 self.shut();
@@ -1307,22 +1328,35 @@ impl FtpSession {
     }
 }
 
+type ReplySender = mpsc::Sender<Reply>;
+type ReplyReceiver = mpsc::Receiver<Reply>;
+
+fn reply_channel() -> (ReplySender, ReplyReceiver) {
+    mpsc::channel(REPLY_QUEUE)
+}
+
 /// Reads replies off the control connection until it closes.
-async fn read_replies(
-    read: ReadHalf<BufReader<BoxIo>>,
-    tx: mpsc::UnboundedSender<Reply>,
+async fn read_replies<R: AsyncRead + Unpin>(
+    read: R,
+    tx: ReplySender,
     closed: Arc<watch::Sender<bool>>,
     log: super::session::LogSink,
+    failure: Arc<StdMutex<Option<String>>>,
 ) {
     let mut read = BufReader::new(read);
     loop {
         match read_reply(&mut read).await {
             Ok(reply) => {
-                if tx.send(reply).is_err() {
+                // Waits while the queue is full: the server's writes then block.
+                if tx.send(reply).await.is_err() {
                     break;
                 }
             }
             Err(e) => {
+                if e.kind() == io::ErrorKind::InvalidData {
+                    // Not FTP (or a hostile server): the waiting command reports why.
+                    *failure.lock().unwrap() = Some(e.to_string());
+                }
                 if e.kind() != io::ErrorKind::UnexpectedEof {
                     log(LogKind::Error, e.to_string());
                 }
@@ -1916,6 +1950,68 @@ mod tests {
         );
         let mut bad = BufReader::new(&b"hello\r\n"[..]);
         assert!(read_reply(&mut bad).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn refuses_a_reply_over_the_byte_cap() {
+        // 200 lines of 8 KiB: under the line and line-count limits, over 1 MiB in all.
+        let mut data = b"211-start\r\n".to_vec();
+        for _ in 0..200 {
+            data.push(b' ');
+            data.extend(std::iter::repeat_n(b'x', 8 * 1024));
+            data.extend_from_slice(b"\r\n");
+        }
+        data.extend_from_slice(b"211 end\r\n");
+        let Err(err) = read_reply(&mut BufReader::new(&data[..])).await else {
+            panic!("a reply of {} bytes was accepted", data.len());
+        };
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("too long"), "{err}");
+        // A normal multi-line reply of some size still passes.
+        let mut ok = b"211-start\r\n".to_vec();
+        for _ in 0..50 {
+            ok.extend_from_slice(b" feature\r\n");
+        }
+        ok.extend_from_slice(b"211 end\r\n");
+        assert_eq!(
+            read_reply(&mut BufReader::new(&ok[..])).await.unwrap().code,
+            211
+        );
+    }
+
+    #[tokio::test]
+    async fn unread_replies_stop_the_server_instead_of_filling_memory() {
+        // A server that streams unsolicited replies while no command waits: once the queue is
+        // full the reader stops reading, so the server's writes block (TCP backpressure).
+        let (client, mut server) = tokio::io::duplex(1024);
+        let (tx, mut rx) = reply_channel();
+        let (closed, _closed_rx) = watch::channel(false);
+        let log: super::super::session::LogSink = Arc::new(|_, _| {});
+        let failure = Arc::new(StdMutex::new(None));
+        tokio::spawn(read_replies(client, tx, Arc::new(closed), log, failure));
+        let flood = tokio::spawn(async move {
+            for _ in 0..100_000 {
+                server.write_all(b"200 ok\r\n").await?;
+            }
+            io::Result::Ok(server)
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            !flood.is_finished(),
+            "the reader kept reading with nobody waiting"
+        );
+        // Taking the replies lets the server go on.
+        let mut taken = 0;
+        while taken < 100_000 {
+            match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
+                Ok(Some(r)) => {
+                    assert_eq!(r.code, 200);
+                    taken += 1;
+                }
+                other => panic!("stopped after {taken} replies: {other:?}"),
+            }
+        }
+        assert!(flood.await.unwrap().is_ok());
     }
 
     #[test]
