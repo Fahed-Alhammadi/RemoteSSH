@@ -5,8 +5,6 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "os:default",
-    "updater:default",
-    "process:allow-restart"
+    "os:default"
   ]
 }
