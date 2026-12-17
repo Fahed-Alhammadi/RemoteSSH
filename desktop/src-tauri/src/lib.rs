@@ -1,4 +1,8 @@
 pub mod commands;
+pub mod engine;
+pub mod site;
+pub mod types;
+pub mod util;
 
 pub fn run() {
     tauri::Builder::default()
