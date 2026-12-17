@@ -6,8 +6,9 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 
 describe('Tauri command list', () => {
   it('registers exactly the commands the renderer invokes', () => {
-    const body = /define_commands! \{([^}]*)\}/.exec(read('../src-tauri/src/commands.rs'))?.[1] ?? ''
-    const rustCommands = [...body.matchAll(/\b([A-Za-z]+),/g)].map((m) => m[1])
+    const body = /list_commands! \{([^}]*)\}/.exec(read('../src-tauri/src/commands.rs'))?.[1]
+    expect(body, 'list_commands! { ... } not found in commands.rs').toBeDefined()
+    const rustCommands = body!.split(',').map((n) => n.trim()).filter(Boolean)
     expect(rustCommands).toHaveLength(new Set(rustCommands).size)
     expect(new Set(rustCommands)).toEqual(new Set(invokeMethods))
   })
