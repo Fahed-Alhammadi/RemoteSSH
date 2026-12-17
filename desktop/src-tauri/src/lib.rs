@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod engine;
 pub mod site;
+pub mod store;
 pub mod types;
 pub mod util;
 

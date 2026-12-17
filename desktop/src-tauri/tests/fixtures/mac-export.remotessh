@@ -1,0 +1,44 @@
+{
+  "exportedAt" : "2026-12-01T09:30:00Z",
+  "format" : "remotessh.sites",
+  "passwords" : {
+    "0F8E2A51-4C1B-4E8F-9A55-1E2D3C4B5A69" : "demo-password"
+  },
+  "sites" : [
+    {
+      "comments" : "Demo SFTP site",
+      "defaultLocalDirectory" : "",
+      "defaultRemoteDirectory" : "/srv/www",
+      "encryption" : "explicitIfAvailable",
+      "folder" : "Work",
+      "host" : "sftp.example.com",
+      "id" : "0F8E2A51-4C1B-4E8F-9A55-1E2D3C4B5A69",
+      "keyFilePath" : "",
+      "logonType" : "normal",
+      "name" : "Demo SFTP",
+      "port" : 0,
+      "serverProtocol" : "sftp",
+      "transferMode" : "passive",
+      "trustInvalidCertificate" : false,
+      "user" : "demo"
+    },
+    {
+      "comments" : "",
+      "defaultLocalDirectory" : "",
+      "defaultRemoteDirectory" : "",
+      "encryption" : "requireImplicit",
+      "folder" : "",
+      "host" : "ftp.example.com",
+      "id" : "7C2B9D34-8E10-4A6F-B3D7-5F4E3A2B1C00",
+      "keyFilePath" : "",
+      "logonType" : "askForPassword",
+      "name" : "Demo FTPS",
+      "port" : 990,
+      "serverProtocol" : "ftp",
+      "transferMode" : "active",
+      "trustInvalidCertificate" : true,
+      "user" : "demo"
+    }
+  ],
+  "version" : 1
+}
