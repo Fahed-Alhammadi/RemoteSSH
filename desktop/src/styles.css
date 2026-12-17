@@ -134,6 +134,14 @@
 @media (prefers-contrast: more) {
   :root { --material: var(--surface); --material-blur: none; --border: var(--border-strong); --muted: var(--text); }
 }
+/* Older system webviews (WebKitGTK, early WebView2) lack CSS linear() easing or backdrop blur:
+   springs fall back to the ease-out curve, and menus get a solid background instead of an unblurred tint. */
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root { --spring: cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --material: var(--surface); --material-blur: none; }
+}
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -306,6 +314,10 @@ input[aria-invalid='true'] { border-color: var(--c-red); }
 .rows { flex: 1; overflow-y: auto; outline: none; padding: 2px 0; }
 .rows.loading { opacity: 0.55; transition: opacity var(--base); }
 .rows.drop, .row.drop { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+/* Pointer drag (drag.ts): a label follows the pointer; the cursor says whether letting go here drops. */
+.drag-preview { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 10px; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-size: 12px; box-shadow: var(--shadow-float); }
+html.dragging, html.dragging * { cursor: no-drop !important; user-select: none !important; }
+html.dragging.drop-ok, html.dragging.drop-ok * { cursor: copy !important; }
 .rows .row { margin: 0 6px; padding: 0 6px; border-radius: var(--radius); }
 .rows .row.cmp-lonely { --mark: var(--c-yellow); }
 .rows .row.cmp-different { --mark: var(--c-red); }

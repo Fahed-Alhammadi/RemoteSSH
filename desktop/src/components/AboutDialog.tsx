@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, Code, Globe, Hand, Library, Megaphone, MessageSquare, Scale } from 'lucide-react'
-import { license, notices } from 'virtual:licenses'
-import { version } from '../../package.json'
+import { getVersion } from '@tauri-apps/api/app'
 import { Modal } from './ui'
 
 const repository = 'https://github.com/Fahed-Alhammadi/RemoteSSH'
@@ -10,15 +9,45 @@ const website = 'https://fahed-alhammadi.github.io/RemoteSSH/'
 
 type Page = 'about' | 'license' | 'notices'
 
+type Licenses = typeof import('virtual:licenses')
+
+/** The bundled license texts (about 400 kB), loaded from their own chunk when About opens. */
+function useLicenses(): Licenses | null {
+  const [licenses, setLicenses] = useState<Licenses | null>(null)
+  useEffect(() => {
+    let live = true
+    void import('virtual:licenses').then((m) => live && setLicenses(m))
+    return () => {
+      live = false
+    }
+  }, [])
+  return licenses
+}
+
+/** The running app's version (tauri.conf.json, set from the release tag), or null until it is known. */
+function useVersion(): string | null {
+  const [version, setVersion] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void getVersion().then((v) => live && setVersion(v))
+    return () => {
+      live = false
+    }
+  }, [])
+  return version
+}
+
 /** About RemoteSSH: brand panel, then Support, Project and Legal, then the copyright (global About design, 2026-12-14). */
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState<Page>('about')
+  const version = useVersion()
+  const licenses = useLicenses()
   const title = page === 'license' ? 'Software license' : page === 'notices' ? 'Third-party licenses' : 'About RemoteSSH'
   return (
     <Modal title={title} onClose={onClose} width={460}>
       {page === 'about' ? (
         <div className="about">
-          <BrandPanel />
+          <BrandPanel version={version} />
           <Section title="Support">
             <Row icon={BookOpen} title="Help and documentation" href={`${repository}#readme`} />
             <Row icon={MessageSquare} title="Send feedback" href={`${repository}/issues`} />
@@ -26,7 +55,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <Section title="Project">
             <Row icon={Globe} title="Official website" href={website} />
             <Row icon={Code} title="Source code" href={repository} />
-            <Row icon={Megaphone} title="What's new" href={`${repository}/releases/tag/v${version}`} />
+            {version && <Row icon={Megaphone} title="What's new" href={`${repository}/releases/tag/v${version}`} />}
           </Section>
           <Section title="Legal">
             <Row icon={Hand} title="Privacy policy" href={`${website}privacy.html`} />
@@ -40,19 +69,26 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <button type="button" className="about-back" onClick={() => setPage('about')} autoFocus>
             <ArrowLeft size={16} aria-hidden /> About RemoteSSH
           </button>
-          {page === 'license' ? (
-            <LicenseText text={license} />
+          {!licenses ? null : page === 'license' ? (
+            <LicenseText text={licenses.license} />
           ) : (
             <>
-              <p className="muted">
-                RemoteSSH includes the following open-source software. Chromium's licenses ship with the app in
-                LICENSES.chromium.html.
-              </p>
-              {notices.map((n) => (
+              <p className="muted">RemoteSSH includes the following open-source software.</p>
+              {licenses.notices.map((n) => (
                 <section key={n.name}>
                   <h3>
                     {n.name} <span className="muted">{n.version} · {n.license}</span>
                   </h3>
+                  <LicenseText text={n.text} />
+                </section>
+              ))}
+              {/* Rust crates share license texts, so each text is shown once with the crates it covers. */}
+              {licenses.crateNotices.map((n, i) => (
+                <section key={i}>
+                  <h3>
+                    {n.crates.map((c) => c.name).join(', ')} <span className="muted">{n.license}</span>
+                  </h3>
+                  <p className="muted">{n.crates.map((c) => `${c.name} ${c.version}`).join(', ')}</p>
                   <LicenseText text={n.text} />
                 </section>
               ))}
@@ -64,11 +100,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function BrandPanel() {
+function BrandPanel({ version }: { version: string | null }) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const copy = () => {
+    if (!version) return
     void navigator.clipboard.writeText(version).then(() => {
       setCopied(true)
       window.clearTimeout(timer.current)
@@ -85,9 +122,11 @@ function BrandPanel() {
       <img src="./icon.png" alt="" width={72} height={72} />
       <h3>RemoteSSH</h3>
       <p className="about-tagline">SFTP, FTP and FTPS file transfer</p>
-      <button type="button" className="about-version" onClick={copy} title="Copy version">
-        {copied ? 'Copied' : `Version ${version}`}
-      </button>
+      {version && (
+        <button type="button" className="about-version" onClick={copy} title="Copy version">
+          {copied ? 'Copied' : `Version ${version}`}
+        </button>
+      )}
       <span className="visually-hidden" aria-live="polite">{copied ? 'Version copied' : ''}</span>
       <p className="about-credit">Developed by Fahed Alhammadi</p>
     </div>

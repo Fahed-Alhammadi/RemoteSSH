@@ -69,7 +69,6 @@ export interface RemoteSSHApi {
   localTrash(dir: string, names: string[]): Promise<void>
   localOpen(dir: string, names: string[]): Promise<void>
   localReveal(dir: string, names: string[]): Promise<void>
-  pathForFile(file: File): string
 
   // Transfers
   download(entries: FileEntry[], remoteDir: string, localDir: string): Promise<void>

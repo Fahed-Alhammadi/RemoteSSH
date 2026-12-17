@@ -59,8 +59,6 @@ export const api: RemoteSSHApi = {
   localTrash: (dir, names) => invoke('localTrash', { dir, names }),
   localOpen: (dir, names) => invoke('localOpen', { dir, names }),
   localReveal: (dir, names) => invoke('localReveal', { dir, names }),
-  // A later task replaces this with the pointer-event drag of local files.
-  pathForFile: () => '',
 
   download: (entries, remoteDir, localDir) => invoke('download', { entries, remoteDir, localDir }),
   upload: (localPaths, remoteDir) => invoke('upload', { localPaths, remoteDir }),

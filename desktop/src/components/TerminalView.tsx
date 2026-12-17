@@ -6,7 +6,7 @@ import { ClipboardPaste, Copy, Eraser, TextSelect } from 'lucide-react'
 import type { TerminalEvent } from '../shared/api'
 import { errorMessage, hasControlChars, RemotePath, shellQuote } from '../shared/util'
 import { api } from '../api'
-import { DRAG_TYPE, dragSideType, ownDragPayload } from './FilePane'
+import { useDropTarget, type OwnDragPayload } from '../drag'
 import { ContextMenu } from './ui'
 
 export type TerminalStatus = 'connecting' | 'connected' | 'disconnected'
@@ -58,6 +58,7 @@ export function TerminalView(props: {
   onStatus: (status: TerminalStatus) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const term = useRef<{ xterm: Terminal; fit: FitAddon; show: (e: TerminalEvent) => void } | null>(null)
   const shellID = useRef<number | null>(null)
   /** Output for shells whose id the renderer has not received yet. */
@@ -177,28 +178,24 @@ export function TerminalView(props: {
   }, [props.visible])
 
   // Remote files dropped from the remote pane are typed as quoted paths.
-  const onDrop = (e: React.DragEvent) => {
-    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
-    e.preventDefault()
-    const payload = ownDragPayload(e.dataTransfer)
-    if (payload?.side !== 'remote') return
+  const onDrop = (payload: OwnDragPayload) => {
     // Control characters would act on the line editor before the quotes count (see hasControlChars).
     const paths = payload.entries.map((f) => RemotePath.join(payload.dir, f.name)).filter((p) => !hasControlChars(p))
     if (!paths.length) return
     term.current?.xterm.paste(paths.map(shellQuote).join(' ') + ' ')
     term.current?.xterm.focus()
   }
+  useDropTarget(panel, (p) => p.side === 'remote' && props.visible, onDrop)
 
   return (
     <div
+      ref={panel}
       className="term-panel"
       hidden={!props.visible}
       onContextMenu={(e) => {
         e.preventDefault()
         setMenu({ x: e.clientX, y: e.clientY })
       }}
-      onDragOver={(e) => e.dataTransfer.types.includes(dragSideType('remote')) && e.preventDefault()}
-      onDrop={onDrop}
     >
       <div className="term-host" ref={host} />
       {menu && (

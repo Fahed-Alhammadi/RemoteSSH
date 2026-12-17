@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, CornerLeftUp, RefreshCw, Search, X, type LucideIcon } from 'lucide-react'
 import type { FileEntry } from '../shared/types'
 import { fileType, formatDate, formatSize } from '../shared/util'
 import { api } from '../api'
+import { startDrag, useDropTarget, useExternalDrop, type OwnDragPayload } from '../drag'
 import { FileIcon } from './FileIcon'
 import { ContextMenu, IconButton, useVirtualRows, type MenuEntry } from './ui'
 
@@ -14,38 +15,12 @@ const compareText: Record<CompareMark, string> = {
   different: 'Size differs from the other pane',
   newer: 'Newer than in the other pane',
 }
-export interface DragPayload {
-  side: Side
-  dir: string
-  entries: FileEntry[]
-}
+/** A drag of files from one pane (see drag.ts: only drags this window started are ever delivered). */
+export type DragPayload = OwnDragPayload
 
 type SortKey = 'name' | 'size' | 'type' | 'modified' | 'permissions' | 'owner'
 /** Row height in px; must match `.row` in styles.css. */
 const ROW = 28
-export const DRAG_TYPE = 'application/x-remotessh'
-
-/**
- * The payload of the drag this window started. Chromium carries custom drag types between apps, so a web
- * page could forge a DRAG_TYPE drag (e.g. "upload ~/.ssh/id_ed25519"); only our own drag is accepted.
- */
-let activeDrag: string | null = null
-
-export function ownDragPayload(data: DataTransfer): DragPayload | null {
-  const raw = data.getData(DRAG_TYPE)
-  if (!raw || raw !== activeDrag) return null
-  try {
-    return JSON.parse(raw) as DragPayload
-  } catch {
-    return null
-  }
-}
-/**
- * Marks which pane a drag came from. Drag data can only be read on drop, but the list of types is readable
- * while dragging, so drop targets use this to accept drags from the other side only.
- */
-export const dragSideType = (side: Side) => `${DRAG_TYPE}-${side}`
-
 const isMac = api.platform === 'darwin'
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
@@ -72,7 +47,6 @@ export function FilePane(props: {
   placeholder?: ReactNode
   loading?: boolean
   showOwner?: boolean
-  pathForFile: (f: File) => string
 }) {
   const { entries, showHidden, selection, onSelection, comparison } = props
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'name', asc: true })
@@ -134,10 +108,11 @@ export function FilePane(props: {
 
   const indexOf = (name: string | null) => (name == null ? -1 : rows.findIndex((r) => r.name === name))
 
-  function selectRange(from: number, to: number, add: boolean) {
+  function selectRange(from: number, to: number, add: boolean): Set<string> {
     const next = new Set(add ? selection : [])
     for (let i = Math.min(from, to); i <= Math.max(from, to); i++) next.add(rows[i].name)
     onSelection(next)
+    return next
   }
 
   function scrollToRow(index: number) {
@@ -148,7 +123,8 @@ export function FilePane(props: {
     else if (top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW - el.clientHeight
   }
 
-  function mouseDown(e: MouseEvent, index: number) {
+  /** Updates the selection for a press on a row and returns the new selection. */
+  function pointerDown(e: PointerEvent, index: number): Set<string> {
     const name = rows[index].name
     collapseTo.current = null
     // On macOS, Control-click is a right click.
@@ -168,11 +144,25 @@ export function FilePane(props: {
       if (next.has(name)) next.delete(name)
       else next.add(name)
       onSelection(next)
+      return next
     } else if (!selection.has(name)) {
-      onSelection(new Set([name]))
+      const next = new Set([name])
+      onSelection(next)
+      return next
     } else if (!contextClick && selection.size > 1) {
       collapseTo.current = name
     }
+    return selection
+  }
+
+  /** A press on a row selects it, and may become a drag of the selection (or of just that row). */
+  function rowPointerDown(e: PointerEvent, index: number) {
+    const entry = rows[index]
+    const next = pointerDown(e, index)
+    if (e.button !== 0 || (isMac && e.ctrlKey)) return
+    const dragged = next.has(entry.name) ? rows.filter((r) => next.has(r.name)) : [entry]
+    const payload: DragPayload = { side: props.side, dir: props.path, entries: dragged }
+    startDrag(e.nativeEvent, payload, dragged.length === 1 ? dragged[0].name : `${dragged.length} items`)
   }
 
   function rowClick(e: MouseEvent, name: string) {
@@ -232,40 +222,27 @@ export function FilePane(props: {
     scrollToRow(next)
   }
 
-  function dragStart(e: DragEvent, entry: FileEntry) {
-    const dragged = selection.has(entry.name) ? selected : [entry]
-    if (!selection.has(entry.name)) onSelection(new Set([entry.name]))
-    collapseTo.current = null
-    const payload: DragPayload = { side: props.side, dir: props.path, entries: dragged }
-    activeDrag = JSON.stringify(payload)
-    e.dataTransfer.setData(DRAG_TYPE, activeDrag)
-    e.dataTransfer.setData(dragSideType(props.side), '1')
-    e.dataTransfer.effectAllowed = 'copy'
+  /** The folder row at `at`, or '' for the pane itself. */
+  const dropDirAt = (at: Element) => at.closest<HTMLElement>('[data-dir]')?.dataset.dir ?? ''
+  const hover = (at: Element | null) => {
+    const target = at ? dropDirAt(at) : null
+    setDropTarget((t) => (t === target ? t : target))
   }
 
-  function accepts(e: DragEvent): boolean {
-    if (props.placeholder) return false
-    const types = e.dataTransfer.types
-    if (types.includes(dragSideType(props.side === 'local' ? 'remote' : 'local'))) return true
-    return props.side === 'remote' && types.includes('Files')
-  }
-
-  /** The folder row under the pointer, or '' for the pane itself. */
-  const dropDirAt = (e: DragEvent) => (e.target as HTMLElement).closest<HTMLElement>('[data-dir]')?.dataset.dir ?? ''
-
-  function drop(e: DragEvent) {
-    e.preventDefault()
-    setDropTarget(null)
-    if (!accepts(e)) return
-    const targetDir = dropDirAt(e) || null
-    if (e.dataTransfer.types.includes(DRAG_TYPE)) {
-      const payload = ownDragPayload(e.dataTransfer)
-      if (payload && payload.side !== props.side) props.onDrop(payload, targetDir)
-      return
-    }
-    const osPaths = [...e.dataTransfer.files].map(props.pathForFile).filter(Boolean)
-    if (osPaths.length && props.side === 'remote') props.onDrop({ osPaths }, targetDir)
-  }
+  // Files from the other pane: downloads onto the local pane, uploads onto the remote one.
+  useDropTarget(
+    virtual.ref,
+    (p) => !props.placeholder && p.side !== props.side,
+    (p, at) => props.onDrop(p, dropDirAt(at) || null),
+    (_p, at) => hover(at),
+  )
+  // Files from the system's file manager are uploads, so only the remote pane takes them (as in Electron).
+  useExternalDrop(
+    virtual.ref,
+    () => !props.placeholder && props.side === 'remote',
+    hover,
+    (osPaths, at) => props.onDrop({ osPaths }, dropDirAt(at) || null),
+  )
 
   const header = (label: string, k: SortKey, cls: string) => (
     <div
@@ -339,15 +316,6 @@ export function FilePane(props: {
               if (e.target === e.currentTarget) onSelection(new Set())
               setMenu({ x: e.clientX, y: e.clientY })
             }}
-            onDragOver={(e) => {
-              if (!accepts(e)) return
-              e.preventDefault()
-              e.dataTransfer.dropEffect = 'copy'
-              const target = dropDirAt(e)
-              if (target !== dropTarget) setDropTarget(target)
-            }}
-            onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropTarget(null)}
-            onDrop={drop}
           >
             {rows.length === 0 && !props.loading && (
               <div className="empty small">{filter ? `No names contain “${filter}”.` : entries.length ? 'Only hidden files are in this folder.' : 'This folder is empty.'}</div>
@@ -366,10 +334,7 @@ export function FilePane(props: {
                   data-dir={entry.isDirectory ? entry.name : undefined}
                   title={mark && compareText[mark]}
                   className={`row${isSelected ? ' selected' : ''}${mark ? ` cmp-${mark}` : ''}${dropTarget === entry.name ? ' drop' : ''}`}
-                  draggable
-                  onDragStart={(e) => dragStart(e, entry)}
-                  onDragEnd={() => (activeDrag = null)}
-                  onMouseDown={(e) => mouseDown(e, index)}
+                  onPointerDown={(e) => rowPointerDown(e, index)}
                   onClick={(e) => rowClick(e, entry.name)}
                   onDoubleClick={() => props.onOpen(entry)}
                 >

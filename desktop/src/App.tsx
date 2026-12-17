@@ -454,7 +454,6 @@ export function App() {
           onDelete={(e) => void localDelete(e)}
           onRename={(e) => void rename('local', e)}
           menu={localMenu}
-          pathForFile={api.pathForFile}
         />
         <FilePane
           side="remote"
@@ -477,7 +476,6 @@ export function App() {
           menu={remoteMenu}
           loading={remoteLoading}
           showOwner
-          pathForFile={api.pathForFile}
           placeholder={
             connected && remote ? undefined : (
               <NotConnected connection={conn} hasSites={sites.sites.length > 0} onAddSite={() => setDialog('sites')} />

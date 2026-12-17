@@ -35,4 +35,9 @@ describe('Tauri command list', () => {
       }
     }
   })
+
+  it('has no pathForFile: external drops come from the webview drag-drop event (drag.ts)', () => {
+    expect(read('../src/shared/api.ts')).not.toMatch(/pathForFile/)
+    expect(read('../src/api.ts')).not.toMatch(/pathForFile/)
+  })
 })
