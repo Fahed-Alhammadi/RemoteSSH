@@ -4,7 +4,9 @@
 
 use crate::engine::session::SessionError;
 use crate::types::{FileEntry, LocalListing};
-use crate::util::{permissions, Platform};
+#[cfg(unix)]
+use crate::util::permissions;
+use crate::util::Platform;
 use std::path::{Component, Path, PathBuf};
 
 /// Characters Windows refuses in a file name (path separators included).
