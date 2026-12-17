@@ -77,8 +77,11 @@ pub struct SeenCertificate {
     /// SHA-256 as colon-separated uppercase hex (Node's `fingerprint256`).
     pub fingerprint: String,
     pub sha256: [u8; 32],
-    /// Why normal verification (system roots, name, dates) failed; `None` when it passed.
+    /// Why normal verification (system roots, name, dates) failed, as a plain sentence for the
+    /// prompt; `None` when it passed.
     pub error: Option<String>,
+    /// The verifier's own error (`CaUsedAsEndEntity`...), for the activity log only.
+    pub error_detail: Option<String>,
 }
 
 enum Mode {
@@ -182,10 +185,55 @@ fn describe_verify_error(e: &rustls::Error, host: &str) -> String {
                 format!("The certificate is not valid for {host}.")
             }
             C::Revoked => "The certificate has been revoked.".into(),
-            other => format!("The certificate could not be verified ({other})."),
+            C::BadSignature
+            | C::UnsupportedSignatureAlgorithmContext { .. }
+            | C::UnsupportedSignatureAlgorithmForPublicKeyContext { .. } => {
+                "The certificate's signature could not be checked.".into()
+            }
+            C::InvalidPurpose | C::InvalidPurposeContext { .. } => {
+                "The certificate is not meant for a server.".into()
+            }
+            C::BadEncoding => "The certificate is malformed.".into(),
+            other => describe_other(&format!("{other:?}")),
         },
-        other => format!("The certificate could not be verified ({other})."),
+        other => describe_other(&format!("{other:?}")),
     }
+}
+
+/// A plain sentence for verifier errors rustls passes through without a variant of its own
+/// (webpki's, inside `CertificateError::Other`), matched by their name.
+fn describe_other(debug: &str) -> String {
+    const PLAIN: &[(&str, &str)] = &[
+        (
+            "CaUsedAsEndEntity",
+            "The certificate is issued to a certificate authority, not to a server. Self-signed certificates often look like this.",
+        ),
+        (
+            "UnsupportedCertVersion",
+            "The certificate uses an old format (X.509 version 1) that cannot be checked.",
+        ),
+        ("SelfSigned", "The certificate is self-signed."),
+        ("UnknownIssuer", "The certificate is self-signed or not issued by a trusted authority."),
+        ("CertExpired", "The certificate has expired."),
+        ("CertNotValidYet", "The certificate is not valid yet."),
+        ("NotValidForName", "The certificate is not valid for this server's name."),
+        ("RequiredEku", "The certificate is not meant for a server."),
+        ("InvalidPurpose", "The certificate is not meant for a server."),
+        ("UnsupportedSignatureAlgorithm", "The certificate is signed with an algorithm that is not supported."),
+        ("InvalidSignature", "The certificate's signature is not valid."),
+        ("BadDer", "The certificate is malformed."),
+        ("PathLenConstraintViolated", "The certificate chain is not valid."),
+        ("NameConstraintViolation", "The certificate chain is not valid."),
+        ("EndEntityUsedAsCa", "The certificate chain is not valid."),
+        ("MaximumPathDepthExceeded", "The certificate chain is too long."),
+    ];
+    PLAIN
+        .iter()
+        .find(|(name, _)| debug.contains(name))
+        .map_or_else(
+            || "The certificate could not be verified.".into(),
+            |(_, text)| (*text).into(),
+        )
 }
 
 /// The handshake signature checked against the certificate's public key alone. webpki refuses
@@ -247,7 +295,11 @@ impl ServerCertVerifier for PinningVerifier {
                     der: end_entity.to_vec(),
                     fingerprint: text,
                     sha256,
-                    error: result.err().map(|e| describe_verify_error(&e, &host)),
+                    error: result
+                        .as_ref()
+                        .err()
+                        .map(|e| describe_verify_error(e, &host)),
+                    error_detail: result.err().map(|e| format!("{e:?}")),
                 });
                 Ok(ServerCertVerified::assertion())
             }
@@ -682,6 +734,13 @@ async fn verify_certificate(ctx: &SessionContext, tls: &Tls) -> Result<[u8; 32]>
     };
     let site = &ctx.site;
     let port = effective_port(site);
+    if let Some(detail) = &seen.error_detail {
+        // The prompt says it in plain words; the verifier's own name stays in the log.
+        (ctx.log)(
+            LogKind::Status,
+            format!("Certificate check for {}:{port}: {detail}", site.host),
+        );
+    }
     let (subject, issuer, valid_from, valid_to) = describe_certificate(&seen.der);
     let answer = ask_trust(
         &*ctx.prompter,
@@ -1697,6 +1756,51 @@ mod tests {
             fingerprint,
             sha256,
             error: error.map(str::to_owned),
+            error_detail: None,
+        }
+    }
+
+    #[test]
+    fn certificate_errors_read_as_plain_sentences() {
+        use rustls::{CertificateError as C, Error as E, OtherError};
+        use std::sync::Arc;
+        let host = "files.example.com";
+        let wrap = |e: webpki::Error| E::InvalidCertificate(C::Other(OtherError(Arc::new(e))));
+        let cases = [
+            (
+                wrap(webpki::Error::CaUsedAsEndEntity),
+                "The certificate is issued to a certificate authority, not to a server. Self-signed certificates often look like this.",
+            ),
+            (
+                wrap(webpki::Error::UnsupportedCertVersion),
+                "The certificate uses an old format (X.509 version 1) that cannot be checked.",
+            ),
+            (
+                E::InvalidCertificate(C::UnknownIssuer),
+                "The certificate is self-signed or not issued by a trusted authority.",
+            ),
+            (E::InvalidCertificate(C::Expired), "The certificate has expired."),
+            (
+                E::InvalidCertificate(C::NotValidForName),
+                "The certificate is not valid for files.example.com.",
+            ),
+            (E::InvalidCertificate(C::BadEncoding), "The certificate is malformed."),
+            (
+                E::InvalidCertificate(C::InvalidPurpose),
+                "The certificate is not meant for a server.",
+            ),
+            (
+                E::General("something new".into()),
+                "The certificate could not be verified.",
+            ),
+        ];
+        for (error, text) in cases {
+            let plain = describe_verify_error(&error, host);
+            assert_eq!(plain, text, "{error:?}");
+            assert!(
+                !plain.contains("Error") && !plain.contains("Other("),
+                "no technical text: {plain}"
+            );
         }
     }
 

@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react'
+import { join, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 // @ts-expect-error plain JS build script without type declarations
 import { collectCrateNotices, collectNotices } from './scripts/notices.mjs'
@@ -26,14 +27,47 @@ function licenses(): Plugin {
   }
 }
 
+/**
+ * Fails the build when the bundle refers to a file next to index.html (`./icon.png`) that is not in the output:
+ * such files come from `publicDir`, and a missing one is only seen as a broken image in the packaged app.
+ */
+function checkRelativeAssets(): Plugin {
+  let outDir = ''
+  return {
+    name: 'remotessh-check-assets',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir)
+    },
+    async closeBundle() {
+      const { existsSync, readdirSync, readFileSync } = await import('node:fs')
+      const assets = join(outDir, 'assets')
+      const missing = new Set<string>()
+      for (const file of readdirSync(assets).filter((f) => f.endsWith('.js'))) {
+        for (const m of readFileSync(join(assets, file), 'utf8').matchAll(/["'`]\.\/([\w.-]+\.(?:png|svg|ico|webp))["'`]/g)) {
+          if (!existsSync(join(outDir, m[1]))) missing.add(m[1])
+        }
+      }
+      if (missing.size) throw new Error(`The app refers to files that are not in ${outDir}: ${[...missing].join(', ')}`)
+    },
+  }
+}
+
+// WebKit (WebKitGTK on Linux, WKWebView on macOS) still needs prefixes such as -webkit-user-select, which the
+// minifier drops for a Chromium-only target; WebView2 (Windows) is Chromium.
+const targets = ['chrome105', 'safari15']
+
 export default defineConfig({
   base: './',
-  plugins: [react(), licenses()],
+  // assets/icon.png (the shared app icon, unchanged) is served as ./icon.png: sidebar and About.
+  publicDir: '../assets',
+  plugins: [react(), licenses(), checkRelativeAssets()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    target: 'chrome105',
+    target: targets,
+    cssTarget: targets,
   },
 })

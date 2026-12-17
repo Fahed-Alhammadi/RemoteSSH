@@ -323,4 +323,34 @@ mod tests {
         w.stop_all();
         assert!(!a.exists());
     }
+
+    /// Two app instances: quitting one removes only its own folders, never the other's open
+    /// copies or folders it did not create (Electron's `removeTempDirs` works the same way).
+    #[tokio::test]
+    async fn stop_all_leaves_other_instances_folders_alone() {
+        let first = EditWatcher::new(Arc::new(Yes::default()), Arc::new(|_, _, _| {}));
+        let second = EditWatcher::new(Arc::new(Yes::default()), Arc::new(|_, _, _| {}));
+        let mine = first.temp_dir().unwrap();
+        let theirs = second.temp_dir().unwrap();
+        std::fs::write(theirs.join("open.txt"), "x").unwrap();
+        second
+            .watch(theirs.join("open.txt"), "/open.txt".into(), "S".into())
+            .unwrap();
+        // A leftover of an instance that was killed: not ours, so it stays too.
+        let stale = std::env::temp_dir().join(format!(
+            "remotessh-edit-{}",
+            &uuid::Uuid::new_v4().simple().to_string()[..12]
+        ));
+        std::fs::create_dir(&stale).unwrap();
+
+        first.stop_all();
+        assert!(!mine.exists());
+        assert!(theirs.join("open.txt").exists());
+        assert!(stale.exists());
+        assert_eq!(second.counts(), (1, 1));
+
+        second.stop_all();
+        assert!(!theirs.exists());
+        std::fs::remove_dir(&stale).unwrap();
+    }
 }

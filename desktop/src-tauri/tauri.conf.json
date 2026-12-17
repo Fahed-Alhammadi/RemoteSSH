@@ -34,6 +34,7 @@
     "publisher": "Fahed Alhammadi",
     "category": "Utility",
     "shortDescription": "SFTP, FTP and FTPS file transfer client",
+    "longDescription": "RemoteSSH is a file transfer client for SFTP, FTP and FTPS: local and remote folders side by side, a site manager with passwords in the system keyring, a transfer queue that resumes after a dropped connection, View/Edit of server files, directory comparison and an SSH terminal.",
     "fileAssociations": [
       {
         "ext": ["remotessh"],
@@ -53,7 +54,10 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libsecret-1-0"]
+        "depends": ["libsecret-1-0"],
+        "files": {
+          "/usr/share/mime/packages/remotessh.xml": "linux/remotessh-mime.xml"
+        }
       }
     }
   },
