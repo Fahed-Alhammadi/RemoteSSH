@@ -618,6 +618,10 @@ mod fake {
         pub data_tls: Option<Arc<ServerConfig>>,
         pub listing: Vec<u8>,
         pub file: Vec<u8>,
+        /// FEAT without MLST: listings use `LIST -a`, then `LIST`.
+        pub no_mlsd: bool,
+        /// Sent instead of the normal PWD reply.
+        pub pwd_reply: Option<Vec<u8>>,
     }
 
     pub struct Server {
@@ -683,13 +687,20 @@ mod fake {
                 },
                 "USER" => b"331 password please\r\n",
                 "PASS" => b"230 welcome\r\n",
+                "FEAT" if script.no_mlsd => b"211-Features:\r\n UTF8\r\n211 End\r\n",
                 "FEAT" => b"211-Features:\r\n MLST type*;size*;modify*;\r\n UTF8\r\n211 End\r\n",
                 "PROT" => {
                     prot_p = line.ends_with('P');
                     b"200 ok\r\n"
                 }
                 "OPTS" | "TYPE" | "STRU" | "PBSZ" | "NOOP" => b"200 ok\r\n",
-                "PWD" => b"257 \"/\" is current\r\n",
+                "PWD" => match &script.pwd_reply {
+                    Some(reply) => {
+                        io.get_mut().write_all(reply).await?;
+                        continue;
+                    }
+                    None => b"257 \"/\" is current\r\n",
+                },
                 "EPSV" => {
                     let l = TcpListener::bind("127.0.0.1:0").await?;
                     let reply = format!(
@@ -700,7 +711,7 @@ mod fake {
                     io.get_mut().write_all(reply.as_bytes()).await?;
                     continue;
                 }
-                "MLSD" | "RETR" => {
+                "MLSD" | "LIST" | "RETR" => {
                     let Some(l) = passive.take() else {
                         io.get_mut()
                             .write_all(b"425 no data connection\r\n")
@@ -709,7 +720,7 @@ mod fake {
                     };
                     io.get_mut().write_all(b"150 here it comes\r\n").await?;
                     let (tcp, _) = l.accept().await?;
-                    let payload = if verb == "MLSD" {
+                    let payload = if verb != "RETR" {
                         &script.listing
                     } else {
                         &script.file
@@ -849,6 +860,7 @@ async fn refuses_a_data_connection_with_another_certificate() {
         data_tls: Some(fake::tls_config()),
         listing: b"type=file;size=3; a.txt\r\n".to_vec(),
         file: b"secret file contents".to_vec(),
+        ..Default::default()
     })
     .await;
     let c = context(
@@ -887,6 +899,7 @@ async fn accepts_a_data_connection_with_the_same_certificate_without_resumption(
         data_tls: Some(data),
         listing: b"type=file;size=20; a.txt\r\ntype=dir; sub\r\n".to_vec(),
         file: b"secret file contents".to_vec(),
+        ..Default::default()
     })
     .await;
     let c = context(
@@ -1095,4 +1108,93 @@ async fn sends_a_quiet_noop_after_thirty_idle_seconds() {
         .any(|(_, t)| t.contains("NOOP")));
     assert!(!session.is_closed());
     session.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pin_mismatch_on_list_is_not_hidden_by_the_list_fallback() {
+    // No MLSD: the first listing tries `LIST -a`, then `LIST`. A data connection with another
+    // certificate must stop there with the security message, not retry on a closed session.
+    let server = fake::serve(fake::Script {
+        control_tls: Some(fake::tls_config()),
+        data_tls: Some(fake::tls_config()),
+        listing: b"-rw-r--r-- 1 a b 3 Jan 05 12:30 a.txt\r\n".to_vec(),
+        no_mlsd: true,
+        ..Default::default()
+    })
+    .await;
+    let c = context(
+        fake_site(server.port, FtpEncryption::RequireExplicit),
+        "s3cret",
+        TestPrompter::answering("once"),
+        5,
+    );
+    let session = FtpSession::connect(c.ctx.clone()).await.unwrap();
+    let err = session.list("/").await.unwrap_err();
+    assert!(err.to_string().contains("different certificate"), "{err:?}");
+    assert!(err.is_permanent(), "{err:?}");
+    let lists = server
+        .commands
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.starts_with("LIST"))
+        .count();
+    assert_eq!(lists, 1, "no fallback after a pin error");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plain_list_fallback_still_works_without_mlsd() {
+    let server = fake::serve(fake::Script {
+        listing: b"-rw-r--r-- 1 a b 3 Jan 05 12:30 a.txt\r\n".to_vec(),
+        no_mlsd: true,
+        ..Default::default()
+    })
+    .await;
+    let c = context(
+        fake_site(server.port, FtpEncryption::Plain),
+        "s3cret",
+        TestPrompter::answering("reject"),
+        5,
+    );
+    let session = FtpSession::connect(c.ctx.clone()).await.unwrap();
+    let names: Vec<String> = session
+        .list("/")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(names, ["a.txt"]);
+    session.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_over_one_mebibyte_closes_the_session_with_a_plain_message() {
+    // 40 lines of 50 KiB (2 MB): each line is allowed, the reply is not.
+    let mut reply = b"257-here\r\n".to_vec();
+    for _ in 0..40 {
+        reply.push(b' ');
+        reply.extend(std::iter::repeat_n(b'x', 50 * 1024));
+        reply.extend_from_slice(b"\r\n");
+    }
+    reply.extend_from_slice(b"257 \"/\" done\r\n");
+    let server = fake::serve(fake::Script {
+        pwd_reply: Some(reply),
+        ..Default::default()
+    })
+    .await;
+    let c = context(
+        fake_site(server.port, FtpEncryption::Plain),
+        "s3cret",
+        TestPrompter::answering("reject"),
+        5,
+    );
+    let session = FtpSession::connect(c.ctx.clone()).await.unwrap();
+    let err = session.pwd().await.unwrap_err();
+    assert!(
+        err.to_string().contains("reply that is too long"),
+        "{err:?}"
+    );
+    assert!(err.is_permanent(), "{err:?}");
+    assert!(session.is_closed());
 }

@@ -21,10 +21,14 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 pub fn run() {
     let app = tauri::Builder::default()
+        // First: a second instance would rewrite sites.json, the queue and the trust stores,
+        // and run its own updater. The lock is keyed on the identifier, so a development run
+        // (its own identifier) and the installed app do not share it.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            window::raise(app.get_webview_window(window::MAIN).as_ref());
+        }))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(commands::handler())
         .setup(|app| {
@@ -110,5 +114,31 @@ fn is_app_origin(url: &tauri::Url) -> bool {
         // The Vite dev server, development builds only.
         ("http", Some("localhost")) => cfg!(debug_assertions) && url.port() == Some(1420),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_window_gets_only_the_permissions_and_packages_it_uses() {
+        // The renderer calls the app's own commands and reads the platform (plugin-os); updates,
+        // dialogs and restarts run on the Rust side, so the window needs no other plugin.
+        let capabilities: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/main.json")).unwrap();
+        assert_eq!(
+            capabilities["permissions"],
+            serde_json::json!(["core:default", "os:default"])
+        );
+        let package: serde_json::Value =
+            serde_json::from_str(include_str!("../../package.json")).unwrap();
+        let mut plugins: Vec<&str> = package["dependencies"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .filter(|name| name.starts_with("@tauri-apps/plugin-"))
+            .collect();
+        plugins.sort_unstable();
+        assert_eq!(plugins, ["@tauri-apps/plugin-os"]);
     }
 }

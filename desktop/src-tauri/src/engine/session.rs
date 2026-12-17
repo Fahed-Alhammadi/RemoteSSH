@@ -71,6 +71,25 @@ impl From<io::Error> for SessionError {
 
 pub type LogSink = Arc<dyn Fn(LogKind, String) + Send + Sync>;
 
+/// Most entries one folder listing may hold: a hostile or broken server cannot make the app
+/// collect names until memory runs out.
+pub const MAX_LIST_ENTRIES: usize = 1_000_000;
+
+pub fn too_many_entries() -> SessionError {
+    SessionError::Permanent(
+        "The folder has more than 1,000,000 entries; it is too large to list.".into(),
+    )
+}
+
+/// Adds `more` to `items`, refusing to go past `max`.
+pub fn extend_capped<T>(items: &mut Vec<T>, more: Vec<T>, max: usize) -> Result<()> {
+    if items.len().saturating_add(more.len()) > max {
+        return Err(too_many_entries());
+    }
+    items.extend(more);
+    Ok(())
+}
+
 /// Interactive questions an engine may need answered (the UI bridge implements this).
 #[async_trait]
 pub trait Prompter: Send + Sync {
@@ -204,6 +223,17 @@ impl Throttle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listings_stop_at_the_entry_cap() {
+        let mut items = vec![1, 2];
+        extend_capped(&mut items, vec![3, 4], 4).unwrap();
+        assert_eq!(items.len(), 4);
+        let err = extend_capped(&mut items, vec![5], 4).unwrap_err();
+        assert!(err.is_permanent());
+        assert!(err.to_string().contains("too large to list"), "{err}");
+        assert_eq!(items.len(), 4);
+    }
     use io::ErrorKind;
 
     #[test]

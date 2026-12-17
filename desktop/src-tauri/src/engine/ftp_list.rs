@@ -100,7 +100,8 @@ pub fn parse_unix_list(line: &str, now: i64) -> Option<FileEntry> {
     }
     let all: Vec<&str> = line.split_whitespace().collect();
     let perms = *all.first()?;
-    if perms.len() < 10 || !"-dlbcps".contains(&perms[..1]) {
+    // `starts_with`, not `perms[..1]`: a non-ASCII first token ("итого 12") has no 1-byte prefix.
+    if perms.len() < 10 || !perms.starts_with(['-', 'd', 'l', 'b', 'c', 'p', 's']) {
         return None;
     }
     // Find "<size> <Mon> <day> <time|year>" after the permissions.
@@ -412,5 +413,23 @@ mod tests {
         assert_eq!(f.size, Some(1234));
         assert_eq!(f.name, "report.txt");
         assert_eq!(f.modified, Some(utc(2024, 1, 5, 9, 0)));
+    }
+
+    #[test]
+    fn non_ascii_first_tokens_are_skipped_not_panicking() {
+        let now = utc(2026, 10, 14, 12, 0);
+        // Russian, Chinese and Greek "total" lines, and a long multi-byte first token.
+        for line in [
+            "итого 12",
+            "合計 12",
+            "σύνολο 8",
+            "éééééééééé 1 a b 1 Jan 05 12:30 x",
+            "Ωrwxr-xr-x 1 a b 1 Jan 05 12:30 x",
+        ] {
+            assert!(parse_unix_list(line, now).is_none(), "{line}");
+        }
+        // A non-ASCII name after a normal prefix still parses.
+        let f = parse_unix_list("-rw-r--r-- 1 a b 5 Jan 05 12:30 файл.txt", now).unwrap();
+        assert_eq!(f.name, "файл.txt");
     }
 }
