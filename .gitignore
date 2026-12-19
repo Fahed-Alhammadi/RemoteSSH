@@ -13,7 +13,7 @@ desktop/src-tauri/gen/
 CLAUDE.md
 .claude/
 # Signing keys and certificates (never commit)
-keys/
+Keys/
 *.p8
 *.p12
 *.cer

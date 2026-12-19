@@ -4,7 +4,7 @@
 # The feed is uploaded to the GitHub release; the installed apps read releases/latest/download/appcast.xml
 # (SUFeedURL in Info.plist, see build-app.sh) and download the zip from the release named in it.
 # The key is the same one that signs update-signatures.json for Windows and Linux (a secret of the
-# desktop-release environment; local copy keys/UPDATE_SIGNING_KEY.pem). Sparkle wants it as the base64 of the
+# desktop-release environment; local copy Keys/UPDATE_SIGNING_KEY.pem). Sparkle wants it as the base64 of the
 # raw 32-byte seed, so it is converted here and passed on stdin: it is never written to disk.
 # Refuses to write a feed the app would reject: the key must match SUPublicEDKey of dist/RemoteSSH.app.
 set -euo pipefail

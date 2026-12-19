@@ -1,5 +1,5 @@
 // scripts/tauri-update-key.mjs: UPDATE_SIGNING_KEY (Ed25519 PEM) → Tauri's minisign key format.
-// Tested with a throwaway key; the project's key never leaves keys/.
+// Tested with a throwaway key; the project's key never leaves Keys/.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

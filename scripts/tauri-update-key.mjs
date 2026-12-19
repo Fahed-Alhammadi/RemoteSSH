@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Converts the project's update key (UPDATE_SIGNING_KEY, an Ed25519 private key in PEM) into the key
 // format of the Tauri updater (minisign), so the Windows and Linux app needs no second update key:
-//   node scripts/tauri-update-key.mjs --out FILE < keys/UPDATE_SIGNING_KEY.pem
+//   node scripts/tauri-update-key.mjs --out FILE < Keys/UPDATE_SIGNING_KEY.pem
 // Writes the private key in Tauri's format (the value of TAURI_SIGNING_PRIVATE_KEY, with an empty
 // TAURI_SIGNING_PRIVATE_KEY_PASSWORD; Tauri also takes the file's path there) to FILE, mode 0600.
 // The private key is never printed. In GitHub Actions it is masked first (`::add-mask::`), because
