@@ -3,6 +3,30 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## 3.0.0 (2026-12-21)
+
+**RemoteSSH 3.0: one app for every system. The Mac now gets the same Tauri app as Windows and Linux.**
+
+**Before you update (Mac only):** the old SwiftUI Mac app does not update itself to 3.0, and 3.0 does not read its
+data. In 2.x, choose *File → Export Sites…* and save your sites to a `.remotessh` file. Quit RemoteSSH and move it
+to the Trash, install 3.0 from the disk image, and choose *File → Import from RemoteSSH…*. You will be asked to
+accept each server's host key or certificate again. Windows and Linux update to 3.0 as usual.
+
+macOS:
+
+- The Mac app is now the Tauri app: a Rust core and the same interface as on Windows and Linux. It runs natively
+  on Apple silicon and Intel (one universal build) and needs macOS 15 or later.
+- New download: `RemoteSSH_3.0.0_universal.dmg`, signed with a Developer ID and notarized. The zip and Sparkle's
+  `appcast.xml` are gone; the app updates itself through `latest.json`, like on Windows and Linux.
+- Data now lives in `~/Library/Application Support/app.remotessh.RemoteSSH/`, passwords in the Keychain under the
+  service `app.remotessh.RemoteSSH`.
+- Downloaded files get the quarantine attribute, so Gatekeeper checks them before they open.
+
+Everywhere:
+
+- The SwiftUI app (`macos/`) is removed. CI runs the app's tests on macOS, Windows and Linux.
+- CI: the website jobs have a time limit.
+
 ## 2.0.1 (2026-12-17)
 
 **Dependency updates: a newer Sparkle updater on the Mac.**

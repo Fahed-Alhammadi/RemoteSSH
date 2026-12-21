@@ -8,10 +8,10 @@ Only the [latest release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/
 
 | Version | Supported |
 | --- | --- |
-| 2.0.x | ✅ |
-| 1.x and older | ❌ |
+| 3.0.x | ✅ |
+| 2.x and older | ❌ |
 
-RemoteSSH 1.x for Windows and Linux does not update itself to 2.0. Uninstall it and install 2.0 (see the [README](README.md#updating-from-1x-on-windows-and-linux)).
+The 2.x Mac app does not update itself to 3.0. Export your sites, remove it and install 3.0 (see the [README](README.md#updating-to-30-on-macos)). RemoteSSH 1.x for Windows and Linux does not update itself either (see [Updating from 1.x](README.md#updating-from-1x-on-windows-and-linux)).
 
 ## Reporting a vulnerability
 
@@ -46,12 +46,12 @@ Please give us a reasonable chance to release a fix before disclosing the proble
 
 In scope:
 
-- The macOS app (`macos/`) and the Windows and Linux app (`desktop/`).
+- The app for macOS, Windows and Linux (`desktop/`).
 - Host key and certificate checks, TLS handling and downgrade protection.
 - Storage of passwords, known hosts, trusted certificates and `.remotessh` site files.
 - Anything a malicious server can cause: file names, listings, terminal output, transfers that write outside the chosen folder.
-- The Windows and Linux app's interface boundary: its content security policy, the Tauri capabilities it grants to its window, and the rule that the window only shows the app's own page.
-- The update mechanism (Sparkle on macOS, the Tauri updater on Windows and Linux) and the release workflows in `.github/workflows/`.
+- The app's interface boundary: its content security policy, the Tauri capabilities it grants to its window, and the rule that the window only shows the app's own page.
+- The update mechanism (the Tauri updater) and the release workflows in `.github/workflows/`.
 - The project website in `Website/`.
 
 Out of scope:
@@ -65,7 +65,7 @@ Out of scope:
 ## Running RemoteSSH safely
 
 - **Download it only from the [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases) or the [website](https://fahed-alhammadi.github.io/RemoteSSH/).** The release page lists each file's SHA-256 checksum.
-- **Keep automatic updates on.** Updates are installed only if they carry the release's signature: EdDSA through Sparkle on macOS, and on Windows and Linux an Ed25519 (minisign) signature made for that exact version.
+- **Keep automatic updates on.** Updates are installed only if they carry the release's Ed25519 (minisign) signature made for that exact version. The Mac app and disk image are also signed with a Developer ID and notarized by Apple.
 - **Check host keys and certificates** the first time you connect, and take a "changed" warning seriously.
 - **Prefer SFTP or FTPS** over plain FTP, and keep *TLS if available* or stricter on FTP sites.
 - **Use a system keyring.** Passwords are saved in the macOS Keychain, Windows Credential Manager, or the Secret Service on Linux. Exported `.remotessh` files contain passwords only if you choose so; treat such a file like a password.

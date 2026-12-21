@@ -36,7 +36,7 @@
     <article class="wrap legal">
       <h1>Privacy</h1>
       <p class="lede">RemoteSSH has no account, no analytics and no ads. What you do with it stays on your computer and between you and your servers.</p>
-      <p class="updated">Last updated 17 December 2026</p>
+      <p class="updated">Last updated 21 December 2026</p>
 
       <h2>The apps</h2>
       <p>This covers RemoteSSH for macOS, Windows and Linux.</p>
@@ -44,7 +44,7 @@
       <h3>What the apps connect to</h3>
       <ul>
         <li><strong>Your servers.</strong> RemoteSSH connects only to the servers you enter or save, to browse, transfer files and open a terminal. Those servers see your connection like any other client's.</li>
-        <li><strong>GitHub, for updates.</strong> Once a day while automatic checks are on (on Windows and Linux also shortly after the app starts), or when you choose <em>Check for Updates</em>, the app downloads a small file from the latest release on GitHub (<code>appcast.xml</code> on macOS, <code>latest.json</code> on Windows and Linux) and, when there is a new version, the update itself. No information about you or your computer is sent with it. GitHub receives your IP address, as with any download. You can turn automatic checks off in Settings.</li>
+        <li><strong>GitHub, for updates.</strong> Shortly after the app starts and then once a day while automatic checks are on, or when you choose <em>Check for Updates</em>, the app downloads a small file from the latest release on GitHub (<code>latest.json</code>) and, when there is a new version, the update itself. No information about you or your computer is sent with it. GitHub receives your IP address, as with any download. You can turn automatic checks off in Settings.</li>
         <li><strong>Links you click.</strong> Links in <em>About RemoteSSH</em> open in your browser.</li>
       </ul>
       <p>Nothing else: no usage statistics, crash reports, or contact with the developer.</p>
@@ -55,15 +55,15 @@
         <table>
           <thead><tr><th scope="col">What</th><th scope="col">Where</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Saved sites, known host keys, trusted certificates, the transfer queue</th><td>macOS: <code>~/Library/Application Support/RemoteSSH/</code><br>Windows: <code>%APPDATA%\app.remotessh.RemoteSSH\</code><br>Linux: <code>~/.local/share/app.remotessh.RemoteSSH/</code></td></tr>
-            <tr><th scope="row">Settings</th><td>macOS preferences; on Windows and Linux, the same folder as above</td></tr>
+            <tr><th scope="row">Saved sites, known host keys, trusted certificates, the transfer queue</th><td>macOS: <code>~/Library/Application Support/app.remotessh.RemoteSSH/</code><br>Windows: <code>%APPDATA%\app.remotessh.RemoteSSH\</code><br>Linux: <code>~/.local/share/app.remotessh.RemoteSSH/</code></td></tr>
+            <tr><th scope="row">Settings</th><td>The same folder as above</td></tr>
             <tr><th scope="row">Passwords</th><td>The macOS Keychain, Windows Credential Manager, or the Secret Service on Linux. Without a keyring, RemoteSSH asks for the password when you connect instead of saving it.</td></tr>
             <tr><th scope="row">Files you open with View/Edit</th><td>A temporary copy in your system's temporary folder, while you edit it</td></tr>
           </tbody>
         </table>
       </div>
       <p>The activity log is kept in memory and is gone when you quit. When you export your sites, passwords are included only if you choose to include them. To remove everything, delete the folders above and the RemoteSSH passwords in your keychain.</p>
-      <p>RemoteSSH 1.x for Windows and Linux kept its data in <code>%APPDATA%\RemoteSSH\</code> or <code>~/.config/RemoteSSH/</code>. Version 2.0 does not read that folder; once you have exported your sites, you can delete it.</p>
+      <p>RemoteSSH 1.x for Windows and Linux kept its data in <code>%APPDATA%\RemoteSSH\</code> or <code>~/.config/RemoteSSH/</code>. Version 2.0 does not read that folder; once you have exported your sites, you can delete it. The same goes for the 2.x Mac app: 3.0 does not read <code>~/Library/Application Support/RemoteSSH/</code>, its settings in <code>~/Library/Preferences/app.remotessh.RemoteSSH.plist</code> or its Keychain entries under the service <code>RemoteSSH</code>.</p>
 
       <h2>This website</h2>
       <ul>

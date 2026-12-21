@@ -35,7 +35,7 @@ function detectOS() {
 
 const OS_LABEL = { mac: 'macOS', windows: 'Windows', linux: 'Linux' }
 // The file the hero button offers on each system.
-const HERO_ASSET = { mac: '-macos\\.zip$', windows: '_x64-setup\\.exe$', linux: '_amd64\\.AppImage$' }
+const HERO_ASSET = { mac: '_universal\\.dmg$', windows: '_x64-setup\\.exe$', linux: '_amd64\\.AppImage$' }
 
 // The parsed release is kept for an hour, so repeat visits fill the links at once and spare the API's rate limit.
 const CACHE_KEY = 'remotessh.release'

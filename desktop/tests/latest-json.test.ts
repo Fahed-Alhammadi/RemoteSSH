@@ -36,13 +36,13 @@ const PACKAGES = [
   `RemoteSSH_${V}_aarch64.AppImage`,
   `RemoteSSH_${V}_amd64.deb`,
   `RemoteSSH_${V}_arm64.deb`,
+  `RemoteSSH_${V}_universal.app.tar.gz`,
 ]
 const sigOf = (name: string) => `SIG(${name})`
 const release = (packages = PACKAGES, extra: string[] = []) => [
   ...packages,
   ...packages.map((p) => `${p}.sig`),
-  'RemoteSSH-2.1.0-macos.zip',
-  'appcast.xml',
+  `RemoteSSH_${V}_universal.dmg`,
   ...extra,
 ]
 const readSig = (name: string) => `${sigOf(name.replace(/\.sig$/, ''))}\n`
@@ -67,6 +67,10 @@ describe('latest-json', () => {
       'linux-aarch64-appimage': `RemoteSSH_${V}_aarch64.AppImage`,
       'linux-x86_64-deb': `RemoteSSH_${V}_amd64.deb`,
       'linux-aarch64-deb': `RemoteSSH_${V}_arm64.deb`,
+      'darwin-aarch64': `RemoteSSH_${V}_universal.app.tar.gz`,
+      'darwin-x86_64': `RemoteSSH_${V}_universal.app.tar.gz`,
+      'darwin-aarch64-app': `RemoteSSH_${V}_universal.app.tar.gz`,
+      'darwin-x86_64-app': `RemoteSSH_${V}_universal.app.tar.gz`,
     }
     expect(Object.keys(m.platforms).sort()).toEqual(Object.keys(expected).sort())
     for (const [key, file] of Object.entries(expected)) {
@@ -93,6 +97,7 @@ describe('latest-json', () => {
     const build = (files: string[], sig = readSig) => () =>
       buildLatestJson({ files, readSig: sig, version: V, pubDate: DATE })
     expect(build(release(PACKAGES.slice(1)))).toThrow(/windows-x86_64: expected one file/)
+    expect(build(release(PACKAGES.filter((p) => !p.endsWith('.app.tar.gz'))))).toThrow(/darwin-aarch64: expected one file/)
     expect(build(release().filter((f) => f !== `RemoteSSH_${V}_arm64.deb.sig`))).toThrow(/arm64\.deb: no updater signature/)
     expect(build(release(), () => ' \n')).toThrow(/\.sig is empty/)
     expect(build(release(PACKAGES, [`RemoteSSH_${V}_x86_64.AppImage`]))).toThrow(/linux-x86_64: expected one file/)
@@ -129,7 +134,7 @@ describe('latest-json', () => {
       expect(ok.status).toBe(0)
       const m = JSON.parse(readFileSync(out, 'utf8')) as Manifest
       expect(m.notes).toBe('**Big.**')
-      expect(Object.keys(m.platforms)).toHaveLength(10)
+      expect(Object.keys(m.platforms)).toHaveLength(14)
       expect(m.pub_date).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/)
 
       rmSync(out)

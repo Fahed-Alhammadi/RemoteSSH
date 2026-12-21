@@ -222,7 +222,7 @@ td:nth-child(2) { font-family: var(--mono); font-variant-numeric: tabular-nums; 
 .files li:first-child a { border-top: 1px solid var(--line); }
 .files a:hover { color: var(--accent-ink); }
 .files .size { color: var(--muted); font: 400 0.8125rem/1 var(--mono); font-variant-numeric: tabular-nums; }
-.updates-shot { margin: clamp(32px, 4vw, 48px) auto 0; max-width: 480px; text-align: center; }
+.updates-shot { margin: clamp(32px, 4vw, 48px) auto 0; max-width: 380px; text-align: center; }
 .updates-shot img { width: 100%; height: auto; }
 .updates-shot figcaption { margin-top: 8px; color: var(--muted); font-size: 0.875rem; }
 .note { margin-top: auto; padding-top: 4px; color: var(--muted); font-size: 0.875rem; }
