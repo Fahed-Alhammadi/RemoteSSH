@@ -1,5 +1,5 @@
 //! Site passwords in the OS credential store (Windows Credential Manager, Secret Service on Linux,
-//! Keychain on macOS dev runs). Without one, passwords are never written to disk.
+//! Keychain on macOS). Without one, passwords are never written to disk.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -24,8 +24,9 @@ pub trait SecretStore: Send + Sync {
 /// An account that no site id can equal, used to find out whether the backend works.
 const PROBE_ACCOUNT: &str = "availability-probe";
 
-/// The OS keyring. `service` is the app identifier, never "RemoteSSH": the installed Mac app keeps its
-/// own Keychain items under that name. The account is the site id.
+/// The OS keyring. `service` is the app identifier (`app.remotessh.RemoteSSH`, `.dev` for a
+/// development run), never "RemoteSSH": the old SwiftUI Mac app (2.x and older) kept its Keychain
+/// items under that name. The account is the site id.
 pub struct KeyringStore {
     service: String,
     available: OnceLock<bool>,

@@ -363,7 +363,7 @@ mod plugin {
     }
 
     /// Whether this build was installed from a package the updater can replace (NSIS, AppImage,
-    /// .deb; the `.app` bundle on macOS, test builds only). A bare binary (development run) cannot.
+    /// .deb, the `.app` bundle on macOS). A bare binary (development run) cannot.
     fn installable() -> bool {
         if tauri::utils::platform::bundle_type().is_none() {
             return false;

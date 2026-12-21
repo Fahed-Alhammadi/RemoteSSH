@@ -383,9 +383,16 @@ pub fn zone_identifier(source_url: &str) -> String {
     format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n")
 }
 
-/// Windows: tags a downloaded file with Mark-of-the-Web so SmartScreen and Office Protected View
-/// treat it as coming from the Internet. No-op elsewhere. Best effort: a file system without
-/// alternate data streams (FAT32, some network shares) is skipped.
+/// The `com.apple.quarantine` value for a file downloaded at `now_secs` (Unix time): flags 0081
+/// (quarantined, from another app), the time in hex, and the agent name Gatekeeper shows.
+pub fn quarantine_value(now_secs: u64) -> String {
+    format!("0081;{now_secs:08x};RemoteSSH;")
+}
+
+/// Tags a downloaded file as coming from the Internet. Windows: Mark-of-the-Web, so SmartScreen
+/// and Office Protected View treat it that way. macOS: the quarantine attribute, so Gatekeeper
+/// checks a downloaded app or script before it opens. No-op on Linux. Best effort: a file system
+/// without alternate data streams or extended attributes (FAT32, some network shares) is skipped.
 pub fn mark_from_internet(file: &Path, source_url: &str) {
     #[cfg(windows)]
     {
@@ -393,7 +400,19 @@ pub fn mark_from_internet(file: &Path, source_url: &str) {
         stream.push(":Zone.Identifier");
         let _ = std::fs::write(stream, zone_identifier(source_url));
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let _ = source_url;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let _ = xattr::set(
+            file,
+            "com.apple.quarantine",
+            quarantine_value(now).as_bytes(),
+        );
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     let _ = (file, source_url);
 }
 
@@ -722,12 +741,22 @@ mod tests {
     }
 
     #[test]
-    fn mark_from_internet_is_a_no_op_off_windows() {
+    fn quarantine_value_has_flags_time_and_agent() {
+        assert_eq!(quarantine_value(0x5f5e100), "0081;05f5e100;RemoteSSH;");
+    }
+
+    #[test]
+    fn mark_from_internet_tags_the_file() {
         let t = tempfile::tempdir().unwrap();
         let f = t.path().join("a");
         std::fs::write(&f, b"x").unwrap();
         mark_from_internet(&f, "sftp://h/a");
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            let v = xattr::get(&f, "com.apple.quarantine").unwrap().unwrap();
+            assert!(String::from_utf8(v).unwrap().starts_with("0081;"));
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
         assert_eq!(std::fs::read_dir(t.path()).unwrap().count(), 1);
         #[cfg(windows)]
         assert_eq!(

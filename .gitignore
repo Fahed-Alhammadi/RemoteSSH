@@ -1,10 +1,5 @@
 .DS_Store
-# macOS app (SwiftPM)
-macos/.build/
-macos/.swiftpm/
-macos/dist/
-*.xcodeproj
-# Tauri app (Windows/Linux)
+# Tauri app (macOS, Windows, Linux)
 desktop/node_modules/
 desktop/dist/
 desktop/src-tauri/target/

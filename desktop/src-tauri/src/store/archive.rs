@@ -77,7 +77,7 @@ pub fn decode(text: &str) -> Result<(Vec<Site>, HashMap<String, String>), Archiv
     let mut sites = Vec::new();
     let mut passwords = HashMap::new();
     for raw in sites_raw {
-        // Like the Mac app, an unknown protocol or encryption is an error: guessing could turn
+        // As the old Mac app did, an unknown protocol or encryption is an error: guessing could turn
         // "requireImplicit" into plain FTP that sends the password unencrypted.
         let bad = invalid_site_fields(raw);
         if !bad.is_empty() {

@@ -4078,6 +4078,7 @@ dependencies = [
  "uuid",
  "webpki-roots",
  "x509-parser",
+ "xattr",
 ]
 
 [[package]]

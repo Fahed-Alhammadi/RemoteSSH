@@ -5,9 +5,13 @@
 //! Ctrl+D, Ctrl+R, Ctrl+P, Ctrl+S, Ctrl+Shift+C and Ctrl+` would never reach the terminal (EOF,
 //! history search...). The renderer handles every menu shortcut itself instead, after the terminal
 //! had its chance (`src/shortcuts.ts`), as Electron did. The menu only shows them: Windows draws the
-//! text after a tab right-aligned like an accelerator. On macOS (development runs only) the
-//! accelerators are registered natively, as Cmd never reaches the terminal. Zoom and full screen have
-//! no renderer command, so they keep native accelerators everywhere.
+//! text after a tab right-aligned like an accelerator. On macOS the accelerators are registered
+//! natively, as Cmd never reaches the terminal. Zoom and full screen have no renderer command, so
+//! they keep native accelerators everywhere.
+//!
+//! macOS gets the menu a Mac app has: the app menu (About, Check for Updates, Settings ⌘,, Hide,
+//! Quit ⌘Q), the standard Edit menu (without it ⌘C/⌘V/⌘A do nothing in a web view's text fields)
+//! and a Window menu. File has no Settings or Exit there, and Help is not needed.
 
 use crate::controller::{events, Controller};
 use crate::types::MenuAction;
@@ -61,6 +65,24 @@ pub fn action(id: &str) -> Option<MenuAction> {
     serde_json::from_value(serde_json::Value::String(id.into())).ok()
 }
 
+/// The File menu's items: on macOS the last two (a separator and Settings) go to the app menu.
+fn file_items(mac: bool) -> &'static [(&'static str, &'static str, &'static str)] {
+    if mac {
+        &FILE[..FILE.len() - 2]
+    } else {
+        FILE
+    }
+}
+
+/// Full screen: ⌃⌘F on macOS, F11 elsewhere.
+fn fullscreen_accel(mac: bool) -> &'static str {
+    if mac {
+        "Ctrl+Cmd+F"
+    } else {
+        "F11"
+    }
+}
+
 /// How a shortcut is shown on Windows and Linux ("Ctrl+Shift+I").
 fn shortcut_text(accel: &str) -> String {
     accel.replace("CmdOrCtrl", "Ctrl")
@@ -98,10 +120,15 @@ fn add<'a, R: Runtime>(
 }
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    let file = add(app, SubmenuBuilder::new(app, "&File"), FILE)?
-        .separator()
-        .item(&MenuItemBuilder::with_id("quit", "E&xit").build(app)?)
-        .build()?;
+    let mac = cfg!(target_os = "macos");
+    let file = add(app, SubmenuBuilder::new(app, "&File"), file_items(mac))?;
+    let file = if mac {
+        file.build()?
+    } else {
+        file.separator()
+            .item(&MenuItemBuilder::with_id("quit", "E&xit").build(app)?)
+            .build()?
+    };
     let server = add(app, SubmenuBuilder::new(app, "&Server"), SERVER)?.build()?;
     let transfer = add(app, SubmenuBuilder::new(app, "&Transfer"), TRANSFER)?.build()?;
     let mut view = add(app, SubmenuBuilder::new(app, "&View"), VIEW)?
@@ -124,7 +151,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(
             &MenuItemBuilder::with_id("fullscreen", "Toggle Full Screen")
-                .accelerator("F11")
+                .accelerator(fullscreen_accel(mac))
                 .build(app)?,
         );
     if cfg!(debug_assertions) {
@@ -132,10 +159,51 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             view.item(&MenuItemBuilder::with_id("devtools", "Toggle Developer Tools").build(app)?);
     }
     let view = view.build()?;
+    let about = MenuItemBuilder::with_id("about", "About RemoteSSH").build(app)?;
+    let updates = MenuItemBuilder::with_id("checkForUpdates", "Check for Updates…").build(app)?;
+    if mac {
+        let (settings_id, settings_label, settings_accel) = FILE[FILE.len() - 1];
+        let app_menu = SubmenuBuilder::new(app, "RemoteSSH")
+            .item(&about)
+            .item(&updates)
+            .separator()
+            .item(&item(app, (settings_id, settings_label, settings_accel))?)
+            .separator()
+            .item(&PredefinedMenuItem::services(app, None)?)
+            .separator()
+            .item(&PredefinedMenuItem::hide(app, None)?)
+            .item(&PredefinedMenuItem::hide_others(app, None)?)
+            .item(&PredefinedMenuItem::show_all(app, None)?)
+            .separator()
+            .item(
+                &MenuItemBuilder::with_id("quit", "Quit RemoteSSH")
+                    .accelerator("Cmd+Q")
+                    .build(app)?,
+            )
+            .build()?;
+        let edit = SubmenuBuilder::new(app, "Edit")
+            .item(&PredefinedMenuItem::undo(app, None)?)
+            .item(&PredefinedMenuItem::redo(app, None)?)
+            .separator()
+            .item(&PredefinedMenuItem::cut(app, None)?)
+            .item(&PredefinedMenuItem::copy(app, None)?)
+            .item(&PredefinedMenuItem::paste(app, None)?)
+            .item(&PredefinedMenuItem::select_all(app, None)?)
+            .build()?;
+        let window = SubmenuBuilder::new(app, "Window")
+            .item(&PredefinedMenuItem::minimize(app, None)?)
+            .item(&PredefinedMenuItem::maximize(app, None)?)
+            .separator()
+            .item(&PredefinedMenuItem::close_window(app, None)?)
+            .build()?;
+        return MenuBuilder::new(app)
+            .items(&[&app_menu, &file, &edit, &server, &transfer, &view, &window])
+            .build();
+    }
     let help = SubmenuBuilder::new(app, "&Help")
-        .item(&MenuItemBuilder::with_id("checkForUpdates", "Check for Updates…").build(app)?)
+        .item(&updates)
         .item(&PredefinedMenuItem::separator(app)?)
-        .item(&MenuItemBuilder::with_id("about", "About RemoteSSH").build(app)?)
+        .item(&about)
         .build()?;
     MenuBuilder::new(app)
         .items(&[&file, &server, &transfer, &view, &help])
@@ -222,5 +290,27 @@ mod tests {
         assert_eq!(accel("toggleTerminal"), "Ctrl+`");
         assert_eq!(accel("refresh"), "F5");
         assert_eq!(shortcut_text("CmdOrCtrl+Shift+I"), "Ctrl+Shift+I");
+    }
+
+    #[test]
+    fn mac_moves_settings_to_the_app_menu() {
+        let ids = |mac| -> Vec<&str> { file_items(mac).iter().map(|(id, _, _)| *id).collect() };
+        assert_eq!(
+            ids(false),
+            [
+                "siteManager",
+                "-",
+                "importSites",
+                "exportSites",
+                "-",
+                "settings"
+            ]
+        );
+        assert_eq!(
+            ids(true),
+            ["siteManager", "-", "importSites", "exportSites"]
+        );
+        assert_eq!(fullscreen_accel(true), "Ctrl+Cmd+F");
+        assert_eq!(fullscreen_accel(false), "F11");
     }
 }

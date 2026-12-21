@@ -1,8 +1,8 @@
 name: Desktop
 
-# The Tauri app for Windows and Linux (desktop/), when its code changes:
-# - test (Ubuntu 22.04 and Windows): unit tests, type check, frontend build, rustfmt, clippy, cargo test;
-#   on Ubuntu also the live SFTP/FTP/FTPES tests against throwaway local servers (scripts/test-servers.sh).
+# The Tauri app for macOS, Windows and Linux (desktop/), when its code changes:
+# - test (Ubuntu 22.04, macOS and Windows): unit tests, type check, frontend build, rustfmt, clippy, cargo test;
+#   on Ubuntu and macOS also the live SFTP/FTP/FTPES tests against throwaway local servers (scripts/test-servers.sh).
 # - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly; the weekly run opens one
 #   issue when it finds an advisory.
 on:
@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, macos-15, windows-latest]
     defaults:
       run:
         working-directory: desktop
@@ -79,7 +79,7 @@ jobs:
       - run: cargo test --locked
         working-directory: desktop/src-tauri
       - name: Live SFTP/FTP/FTPES tests
-        if: runner.os == 'Linux'
+        if: runner.os != 'Windows'
         working-directory: desktop/src-tauri
         run: ../../scripts/test-servers.sh cargo test --locked --test live_sftp --test live_ftp --test live_controller
 

@@ -548,7 +548,9 @@ async fn the_connect_timeout_waits_while_the_host_key_question_is_open() {
 /// Review Focus 5 against the real server: all 20,000 entries in one listing. The time here is
 /// mostly the server's (OpenSSH's sftp-server stats every entry): on macOS ssh2, as Electron
 /// uses it, needs about 2.9 s for the same folder. The client's own share is held under 2 s by
-/// `lists_twenty_thousand_entries_quickly`, against an in-process server.
+/// `lists_twenty_thousand_entries_quickly`, against an in-process server. The bound here is loose
+/// (30 s) on purpose: alone it takes about 4.5 s on a Mac, but next to the other live tests on a busy
+/// machine it was seen at 14.7 s. It catches a listing that hangs or goes quadratic, not small slowdowns.
 #[tokio::test(flavor = "multi_thread")]
 async fn lists_a_huge_folder() {
     let env = live_or_skip!();
@@ -567,7 +569,7 @@ async fn lists_a_huge_folder() {
     let took = started.elapsed();
     assert_eq!(entries.len(), 20_000);
     eprintln!("20,000 entries from the test server in {took:?}");
-    assert!(took < Duration::from_secs(10), "{took:?}");
+    assert!(took < Duration::from_secs(30), "{took:?}");
     session.close().await;
 }
 

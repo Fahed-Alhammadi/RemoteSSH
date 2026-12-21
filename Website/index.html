@@ -96,7 +96,7 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="features-title">Everything in one window</h2>
-          <p>Browse, compare, transfer and edit without switching apps. The Mac app is native SwiftUI; on Windows and Linux it is a small Tauri app with a Rust core and the same features.</p>
+          <p>Browse, compare, transfer and edit without switching apps. One small Tauri app with a Rust core runs on macOS, Windows and Linux, with the same features on each.</p>
         </div>
         <ul class="feature-grid">
           <li>
@@ -223,7 +223,7 @@
               <tr><th scope="col">Protocol</th><th scope="col">Default port</th><th scope="col">Encryption</th><th scope="col">Sign in with</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">SFTP</th><td>22</td><td>Always (SSH)</td><td>Password, Ed25519 or RSA key, passphrase-protected keys, PuTTY .ppk on Windows and Linux</td></tr>
+              <tr><th scope="row">SFTP</th><td>22</td><td>Always (SSH)</td><td>Password, Ed25519 or RSA key, passphrase-protected keys, PuTTY .ppk</td></tr>
               <tr><th scope="row">FTPS explicit</th><td>21</td><td>TLS after connecting</td><td>Password, anonymous</td></tr>
               <tr><th scope="row">FTPS implicit</th><td>990</td><td>TLS from the start</td><td>Password, anonymous</td></tr>
               <tr><th scope="row">FTP</th><td>21</td><td>None, or TLS if the server offers it</td><td>Password, anonymous</td></tr>
@@ -245,9 +245,9 @@
               <h3>macOS</h3>
               <span class="yours">Your system</span>
             </header>
-            <p class="req">macOS 15 Sequoia or later, Apple silicon</p>
-            <a class="button primary block" data-asset="-macos\.zip$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for Mac</span></a>
-            <p class="note">Unzip and drag RemoteSSH into Applications. Signed and notarized, so it opens without a warning.</p>
+            <p class="req">macOS 15 Sequoia or later, Apple silicon or Intel</p>
+            <a class="button primary block" data-asset="_universal\.dmg$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for Mac</span></a>
+            <p class="note">Open the disk image and drag RemoteSSH into Applications. Signed and notarized, so it opens without a warning.</p>
           </article>
           <article class="platform" data-os="windows" role="listitem">
             <header>
@@ -279,7 +279,7 @@
         <figure class="updates-shot">
           <picture>
             <source srcset="images/updates-dark.png" media="(prefers-color-scheme: dark)">
-            <img src="images/updates-light.png" width="632" height="520" loading="lazy" alt="RemoteSSH's Settings on a Mac, Updates tab: switches for checking for updates and for downloading and installing them automatically, and a Check Now button.">
+            <img src="images/updates-light.png" width="520" height="736" loading="lazy" alt="RemoteSSH's Settings on a Mac: transfers, connection and appearance, and under Updates the switch for checking for updates automatically.">
           </picture>
           <figcaption>Updates on a Mac: RemoteSSH checks once a day and installs new versions by itself, or only when you say so.</figcaption>
         </figure>
@@ -291,20 +291,16 @@
       <div class="wrap split">
         <div class="split-intro">
           <h2 id="source-title">Open source, MIT licensed</h2>
-          <p>A native SwiftUI app for the Mac and a Tauri app (Rust and React) for Windows and Linux, sharing one feature set and one site file format. Bug reports and pull requests are welcome.</p>
+          <p>One Tauri app (Rust and React) for macOS, Windows and Linux. Bug reports and pull requests are welcome.</p>
           <div class="cta-row">
             <a class="button" href="https://github.com/Fahed-Alhammadi/RemoteSSH"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span>View on GitHub</span></a>
             <a class="button ghost" href="https://github.com/Fahed-Alhammadi/RemoteSSH/issues">Report a problem</a>
           </div>
         </div>
-        <pre class="code" tabindex="0" aria-label="Build from source"><code><span class="c"># Windows and Linux (Node.js 22+, Rust)</span>
+        <pre class="code" tabindex="0" aria-label="Build from source"><code><span class="c"># macOS, Windows or Linux (Node.js 22+, Rust)</span>
 cd desktop
 npm ci
-npm run tauri build
-
-<span class="c"># macOS (Xcode 16 or later)</span>
-cd macos
-./scripts/build-app.sh</code></pre>
+npm run tauri build</code></pre>
       </div>
     </section>
   </main>

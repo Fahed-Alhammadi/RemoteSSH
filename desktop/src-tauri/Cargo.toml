@@ -45,6 +45,10 @@ opener = { version = "0.9.0", features = ["reveal"] }
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 tauri-plugin-single-instance = "2"
 
+# Quarantine attribute on downloads (engine/local_fs.rs mark_from_internet).
+[target.'cfg(target_os = "macos")'.dependencies]
+xattr = "1.7.0"
+
 [profile.release]
 codegen-units = 1
 lto = true
