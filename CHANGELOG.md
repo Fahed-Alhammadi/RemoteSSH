@@ -3,6 +3,14 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## 3.0.1 (2026-12-21)
+
+**Dependency updates. Also the first update that installed 3.0 apps receive through the built-in updater, Mac
+included.**
+
+- App: `lucide-react` (icons) is updated to 1.94.0 and TypeScript to 7.1.2.
+- Website workflow: `actions/upload-pages-artifact` is updated to 5.0.1.
+
 ## 3.0.0 (2026-12-21)
 
 **RemoteSSH 3.0: one app for every system. The Mac now gets the same Tauri app as Windows and Linux.**
