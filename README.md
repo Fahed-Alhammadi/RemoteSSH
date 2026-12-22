@@ -169,8 +169,8 @@ lists where everything else is kept.
 
 </details>
 
-The Linux pictures come from RemoteSSH 2.0 and the Mac pictures from 3.0, with sample data. The interface is the
-same in 3.0 on every system. More in [`screenshots/`](screenshots/).
+The pictures come from RemoteSSH 3.0 (Linux 3.0.1, Mac 3.0.0), with sample data. More in
+[`screenshots/`](screenshots/).
 
 ## Development
 

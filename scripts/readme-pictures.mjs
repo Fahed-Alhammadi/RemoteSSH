@@ -1,9 +1,10 @@
-// Makes the pictures of the README (docs/assets/) from the screenshots in screenshots/linux/:
-// the header, and the feature pictures cut down to what they show.
+// Makes the pictures of the README (docs/assets/) and of the website (Website/images/) from the screenshots in
+// screenshots/linux/: the README header, feature pictures cut down to what they show, and the website WebP files.
 // Needs Google Chrome and playwright-core, which the project does not install. Run it like this:
 //   npm i --prefix /some/scratch/folder playwright-core
 //   PLAYWRIGHT_CORE=/some/scratch/folder/ node scripts/readme-pictures.mjs
 // Run it again after the screenshots change.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -78,4 +79,24 @@ for (const [shot, file, width] of [['certificate-light', 'certificate', 600], ['
   await draw(`<div id="c" style="width:${width}px;display:inline-block;border-radius:14px;overflow:hidden;line-height:0">
     <img src="${url(`screenshots/linux/${shot}.png`)}" style="width:${width}px"></div>`, file + '.png')
 }
+// The website's pictures (Website/images/), from the same screenshots: WebP in three widths for the srcset, and the
+// social preview (og-image.jpg: the light window, 1200 wide, top 630 px). Encoded by Chrome, so no cwebp is needed.
+const encode = async (shot, file, width, height, type, quality, top = 0) => {
+  const data = await page.evaluate(async ({ src, width, height, type, quality, top }) => {
+    const img = new Image(); img.src = src; await img.decode()
+    const scale = width / img.naturalWidth, h = height ?? Math.round(img.naturalHeight * scale)
+    const c = document.createElement('canvas'); c.width = width; c.height = h
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'
+    g.drawImage(img, 0, -top * scale, width, img.naturalHeight * scale)
+    return c.toDataURL(type, quality).split(',')[1]
+  }, { src: 'data:image/png;base64,' + readFileSync(root + `screenshots/linux/${shot}.png`).toString('base64'), width, height, type, quality, top })
+  writeFileSync(root + 'Website/images/' + file, Buffer.from(data, 'base64'))
+}
+for (const name of ['app-light', 'app-dark', 'terminal-light', 'terminal-dark']) {
+  await encode(name, `${name}.webp`, 2560, null, 'image/webp', 0.8)
+  await encode(name, `${name}-1920.webp`, 1920, null, 'image/webp', 0.8)
+  await encode(name, `${name}-1280.webp`, 1280, null, 'image/webp', 0.8)
+}
+for (const name of ['certificate-light', 'certificate-dark']) await encode(name, `${name}.webp`, 1200, null, 'image/webp', 0.85)
+await encode('app-light', 'og-image.jpg', 1200, 630, 'image/jpeg', 0.86)
 await browser.close()
