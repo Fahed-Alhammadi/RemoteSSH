@@ -11,7 +11,7 @@ Only the [latest release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/
 | 3.0.x | ✅ |
 | 2.x and older | ❌ |
 
-The 2.x Mac app does not update itself to 3.0. Export your sites, remove it and install 3.0 (see the [README](README.md#updating-to-30-on-macos)). RemoteSSH 1.x for Windows and Linux does not update itself either (see [Updating from 1.x](README.md#updating-from-1x-on-windows-and-linux)).
+The 2.x Mac app does not update itself to 3.0. Export your sites, remove it and install 3.0 (see [Installing and updating](docs/guides/install.md#updating-to-30-on-macos)). RemoteSSH 1.x for Windows and Linux does not update itself either (see [Updating from 1.x](docs/guides/install.md#updating-from-1x-on-windows-and-linux)).
 
 ## Reporting a vulnerability
 
@@ -75,4 +75,4 @@ Out of scope:
 - **Windows and Linux builds are not code-signed.** Windows shows *Unknown publisher*, and SmartScreen may warn the first time. In-app updates are still checked against the release's Ed25519 signature. The release page lists each file's SHA-256 checksum for manual verification.
 - **Linux without a keyring.** When no Secret Service is available, passwords are not saved at all, and RemoteSSH asks for them when you connect.
 
-See the [Security section of the README](README.md#security) for how RemoteSSH protects connections and stored data.
+See [How RemoteSSH keeps you safe](docs/guides/security.md) for how RemoteSSH protects connections and stored data.

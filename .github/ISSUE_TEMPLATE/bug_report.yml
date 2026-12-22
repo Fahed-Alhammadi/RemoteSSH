@@ -1,0 +1,69 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please leave out passwords, private keys, tokens, and server addresses you do not want to make public.
+        **For a security problem, do not go on here:** [report it privately](https://github.com/Fahed-Alhammadi/RemoteSSH/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Version of RemoteSSH
+      description: Shown under *About RemoteSSH* (in the RemoteSSH menu on a Mac, the Help menu on Windows and Linux).
+      placeholder: "3.0.1"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get instead? A picture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Connect to an SFTP server with a key file
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where is it?
+      options:
+        - Connecting or logging in
+        - Browsing files
+        - Transfers and the queue
+        - The terminal
+        - Site Manager, import or export
+        - Settings or the look of the app
+        - Installing or updating
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol
+      options:
+        - SFTP
+        - FTP
+        - FTP with explicit TLS (FTPES)
+        - FTP with implicit TLS (FTPS)
+        - Not about a connection
+  - type: textarea
+    id: around
+    attributes:
+      label: What is around it?
+      description: Your system and version (for example macOS 15.4, Windows 11 Arm64, Ubuntu 24.04 with the .deb or the AppImage), and the server software if you know it (for example OpenSSH 9.6, vsftpd, a hosting company's FTP).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Activity log
+      description: The lines around the problem, from the *Activity* tab below the file panes. Replace host names and user names you do not want to show.
+      render: text
