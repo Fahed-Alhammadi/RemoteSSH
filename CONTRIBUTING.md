@@ -66,6 +66,21 @@ Live tests against real SFTP, FTP and FTPS servers, on Linux or macOS (needs `ss
 
 Both must build without warnings. No `unsafe` outside Windows API calls.
 
+## Screenshots
+
+The pictures in `screenshots/linux/`, the README and the website come from a released version, with sample data
+only (the demo user `alex` on the server `demo`):
+
+```bash
+scripts/linux-screenshots.sh 3.0.1        # needs Docker (DOCKER_HOST); runs the .deb in a throwaway container
+npm i --prefix /tmp/pw playwright-core    # once, outside the project
+PLAYWRIGHT_CORE=/tmp/pw/ node scripts/readme-pictures.mjs
+```
+
+The first command starts a virtual display, a demo SSH and FTPS server and the app, and drives it through
+WebKitWebDriver (`desktop/e2e/linux_shots.py`). The second makes the README pictures in `docs/assets/` and the website
+pictures in `Website/images/` from those screenshots.
+
 ## What a good pull request looks like
 
 - **One thing at a time.** Two small pull requests are easier than one big one.
