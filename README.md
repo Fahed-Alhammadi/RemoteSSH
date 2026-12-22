@@ -1,275 +1,211 @@
-<p align="center"><img src="assets/icon.png" alt="" width="88"></p>
-
-<h1 align="center">RemoteSSH</h1>
-
-<p align="center">A free SFTP, FTP and FTPS client for macOS, Windows and Linux.<br>Your computer and your server side by side, with a transfer queue and an SSH terminal.</p>
+<h1 align="center">
+  <a href="https://fahed-alhammadi.github.io/RemoteSSH/"><img src="docs/assets/header.png" alt="RemoteSSH: your folder and the server's side by side, a transfer queue, and a shell in the folder you are looking at" width="100%"></a>
+</h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/github/v/release/Fahed-Alhammadi/RemoteSSH?label=latest&color=2F5FD0" alt="Latest release"></a>
+  <b>A free SFTP, FTP and FTPS client for macOS, Windows and Linux.</b><br>
+  Your computer and your server side by side, with a transfer queue and an SSH terminal.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><img src="https://img.shields.io/github/v/release/Fahed-Alhammadi/RemoteSSH?label=release&color=2F5FD0" alt="Latest release"></a>
   <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/actions/workflows/desktop.yml"><img src="https://github.com/Fahed-Alhammadi/RemoteSSH/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Build and tests"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-141A23" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-141A23" alt="macOS, Windows and Linux">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2F5FD0" alt="MIT License"></a>
 </p>
 
 <p align="center">
+  <a href="#quick-start"><b>Download</b></a> ·
   <a href="https://fahed-alhammadi.github.io/RemoteSSH/">Website</a> ·
-  <a href="#install">Download</a> ·
-  <a href="#features">Features</a> ·
+  <a href="docs/README.md">Documentation</a> ·
   <a href="CHANGELOG.md">What's new</a> ·
-  <a href="SECURITY.md">Security</a>
+  <a href="SUPPORT.md">Get help</a>
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Website/images/app-dark.webp">
-    <img src="Website/images/app-light.webp" alt="RemoteSSH connected over SFTP: saved sites in the sidebar, the local and remote folders side by side with changed files marked, and the activity log below." width="860">
-  </picture>
-</p>
+---
 
-RemoteSSH is a file transfer client for the servers you run or rent. It shows your local folder and the server's
-folder side by side, moves files through a queue that retries and resumes, and opens an SSH terminal in the folder
-you are looking at. It is one app for macOS, Windows and Linux, built with Tauri: a Rust core and the same
-interface on all three systems.
-
-> **Status:** version 3.0 brings the Tauri app to the Mac and retires the old SwiftUI Mac app. If you used 2.x on a
-> Mac, read [Updating to 3.0 on macOS](#updating-to-30-on-macos) first.
-
-## Why RemoteSSH
-
-- **Both sides at once.** Your local folder and the server's folder side by side, with newer, missing and different files marked.
-- **The protocols hosts use.** SFTP with a password or a key (OpenSSH or PuTTY `.ppk`), and FTP with explicit or implicit TLS.
-- **Asks before it trusts.** Host keys and certificates are checked before your password is sent. Saved passwords go into the system keychain.
-- **Small and fast.** A Rust core with the system's own web view: the Windows installer is about 3 MB and the Linux `.deb` about 5 MB.
-- **Free and private.** No account, no analytics, MIT licensed.
+You run a website, a home server or a few machines you rent, and you need to get files onto them and back. RemoteSSH
+shows your folder and the server's folder side by side, moves files through a queue that retries and resumes, and
+opens a shell on the server in the folder you are looking at. It is one small app for macOS, Windows and Linux, with
+no account and no analytics.
 
 ## Contents
 
+- [Why RemoteSSH](#why-remotessh)
+- [Quick start](#quick-start)
 - [Features](#features)
-- [Install](#install)
-- [Everyday use](#everyday-use)
-- [Updating](#updating)
-- [Configuration](#configuration)
+- [How it works](#how-it-works)
+- [Updating](#updating) and [backup](#backup-and-restore)
+- [Documentation](#documentation)
 - [Screenshots](#screenshots)
-- [Tech stack](#tech-stack)
-- [Project structure](#project-structure)
-- [Build from source](#build-from-source)
-- [Known limitations](#known-limitations)
-- [Security](#security)
-- [Support](#support)
-- [Contributing](#contributing)
-- [License](#license)
+- [Development](#development)
+- [Security](#security), [support](#support), [contributing](#contributing) and [license](#license)
+
+## Why RemoteSSH
+
+- **Both sides at once.** Your folder and the server's side by side, with newer, missing and different-size files marked.
+- **The protocols hosts use.** SFTP with a password or a key (OpenSSH or PuTTY `.ppk`), and FTP with explicit or
+  implicit TLS.
+- **Asks before it trusts.** Host keys and certificates are checked before your password is sent. Saved passwords go
+  into the system keychain.
+- **Small.** A Rust core in the system's own web view: the Windows installer is about 3.5 MB, the Mac disk image
+  about 10 MB.
+- **Free and private.** No account, no analytics, MIT licensed. It contacts only your servers and GitHub.
+
+## Quick start
+
+1. Download the file for your system from the [latest release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest),
+   or let the [website](https://fahed-alhammadi.github.io/RemoteSSH/#download) pick it:
+
+   | System | File |
+   | --- | --- |
+   | macOS 15 or later | `RemoteSSH_x.y.z_universal.dmg` |
+   | Windows 10 or 11 | `RemoteSSH_x.y.z_x64-setup.exe` (or `_arm64-setup.exe`) |
+   | Ubuntu 22.04+, Debian 12+ | `RemoteSSH_x.y.z_amd64.deb` (or `_arm64.deb`) |
+   | Other Linux | `RemoteSSH_x.y.z_amd64.AppImage` (or `_aarch64.AppImage`) |
+
+2. Install it. On Linux: `sudo apt install ./RemoteSSH_x.y.z_amd64.deb`.
+3. Type an address such as `sftp://user@example.com` in the bar at the top, add the password, and press Connect.
+4. Check the host key or certificate RemoteSSH shows you the first time, then accept it. Drag files between the panes.
+
+> [!IMPORTANT]
+> The Windows installer is not code-signed, so SmartScreen may say *Windows protected your PC* the first time. Choose
+> *More info*, then *Run anyway*. The release page lists a SHA-256 checksum for every file if you want to compare.
+
+[Installing and updating](docs/guides/install.md) has every system in detail.
 
 ## Features
 
-| Area | What you get |
-| --- | --- |
-| **Connect** | Type an address such as `sftp://user@host:port/path` and press Connect, or save servers in the Site Manager with folders, logon types (normal, anonymous, ask for password, key file) and default folders. Saved sites are listed in a sidebar; one click connects. |
-| **Browse** | Sortable columns, a filter, file-type icons, hidden files, directory comparison, synchronized browsing, and drag and drop between the panes and from your file manager. |
-| **Files** | Create, rename, delete (recursively) and change permissions. View/Edit opens a remote file in your editor and uploads it again when you save. |
-| **Transfer queue** | Parallel transfers, queued/failed/done tabs, automatic retries for dropped connections, resume, a choice of what to do when a file already exists, and speed limits. Unfinished transfers are kept across restarts, ready to retry. |
-| **SSH terminal** | For SFTP sites, the Terminal tab opens a shell on its own connection, in the folder you're viewing. Toggle it with Ctrl+`, or use *Open Terminal Here* on a remote folder. Copy and paste with ⌘C / ⌘V on a Mac, Ctrl+Shift+C / Ctrl+Shift+V on Windows and Linux. |
-| **Workspace** | The activity log, transfer queue and terminal share one resizable panel below the panes. Drag its top edge to resize it or flick it down to collapse it; the terminal can be maximized. |
-| **Appearance** | Light, dark, or follow the system. Honours the system's reduce motion, reduce transparency and increase contrast settings. |
-| **Import and export** | *File → Export Sites…* writes a `.remotessh` file that *File → Import from RemoteSSH…* reads on any platform. Passwords are included only if you choose. |
+### See both sides
 
-## Install
+<img src="docs/assets/both-sides.png" alt="Your local folder on the left and the server's public_html on the right. Rows have a coloured edge: green for newer, amber for only on one side, red for a different size." width="100%">
 
-Every [release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest) includes packages for all platforms.
-The [website](https://fahed-alhammadi.github.io/RemoteSSH/#download) picks the right file for your system.
+- Your folder on the left, the server's on the right, with sortable columns and a filter.
+- Directory comparison marks files that are newer, only on one side, or a different size.
+- Synchronized browsing opens the same folder on both sides.
+- Drag between the panes, or from your file manager to upload.
+- Saved sites in a sidebar, in folders. One click connects.
 
-| System | Requirements | File | Size |
-| --- | --- | --- | --- |
-| macOS | macOS 15 or later, Apple silicon or Intel | `RemoteSSH_x.y.z_universal.dmg`: open it and drag RemoteSSH into Applications | |
-| Windows | Windows 10 or 11, x64 or Arm64 | `RemoteSSH_x.y.z_x64-setup.exe` or `RemoteSSH_x.y.z_arm64-setup.exe` | about 3 MB |
-| Linux (Debian, Ubuntu) | Ubuntu 22.04 or later, Debian 12 or later, x64 or Arm64 | `RemoteSSH_x.y.z_amd64.deb` or `RemoteSSH_x.y.z_arm64.deb` | about 5 MB |
-| Linux (other) | x64 or Arm64 | `RemoteSSH_x.y.z_amd64.AppImage` or `RemoteSSH_x.y.z_aarch64.AppImage` | about 80 MB |
+### Let the queue move it
 
-- **macOS.** The app and the disk image are signed with a Developer ID and notarized by Apple, so they open
-  without a warning.
-- **Windows.** The installer installs for your user only and needs no administrator rights. It uses Microsoft Edge
-  WebView2, which Windows 10 and 11 usually have; if it is missing, the installer downloads it. The installer is
-  not code-signed, so Windows lists the publisher as *Unknown publisher* and SmartScreen may show
-  *Windows protected your PC* the first time. Choose *More info → Run anyway*.
-- **Linux `.deb`.** Install it with `sudo apt install ./RemoteSSH_x.y.z_amd64.deb`. It needs `libwebkit2gtk-4.1-0`
-  and `libsecret-1-0`, which apt installs with it. It also registers `.remotessh` files.
-- **Linux AppImage.** Make it executable (`chmod +x`) and run it. It brings its own libraries, so it is larger.
+- Several transfers at once, with *Queued*, *Failed* and *Done* tabs.
+- A dropped connection is retried by itself, and the file carries on where it stopped.
+- When a file exists, you choose: overwrite, if newer, if the size differs, resume, rename or skip.
+- Speed limits, and unfinished transfers are kept for next time.
+- *View / Edit* opens a server file in your editor and uploads it when you save.
 
-Every release file is built from this repository by GitHub Actions, and the release page lists each file's SHA-256
-checksum if you want to compare it with your download.
+### A shell where you are
 
-### Updating to 3.0 on macOS
+<img src="docs/assets/terminal.png" alt="The Terminal tab below the file panes: a shell on the demo server in public_html, listing files and the last lines of an access log." width="100%">
 
-RemoteSSH 2.x for the Mac (the SwiftUI app) does not update itself to 3.0, and 3.0 does not read its data. Do this
-once:
+- For SFTP sites, the Terminal tab opens a shell in the folder you are looking at.
+- It has its own connection, so it stays open when the file browser disconnects.
+- Ctrl+` opens it; *Open Terminal Here* on a folder goes there.
 
-1. In RemoteSSH 2.x, choose *File → Export Sites…* and save your sites to a `.remotessh` file. Include passwords
-   only if you want them carried over.
-2. Quit RemoteSSH and move it from Applications to the Trash.
-3. Install 3.0 from the disk image and choose *File → Import from RemoteSSH…*.
+### Safe by default
 
-Known host keys and trusted certificates start fresh, so you will be asked to confirm each server again. The old
-data folder (`~/Library/Application Support/RemoteSSH/`), its settings file
-(`~/Library/Preferences/app.remotessh.RemoteSSH.plist`) and the Keychain entries under the service `RemoteSSH` can
-be deleted afterwards. Windows and Linux update from 2.x to 3.0 as usual.
+<img src="docs/assets/certificate.png" alt="The Unknown certificate question: why the certificate could not be verified, its host, subject, issuer, dates and SHA-256 fingerprint, and the buttons Cancel, Trust Once and Always Trust." width="560">
 
-### Updating from 1.x on Windows and Linux
+- Host keys and certificates are checked before any password is sent, and you are warned when one changes.
+- Every FTPS data connection must use the same certificate as the control connection.
+- Once a server has used TLS, RemoteSSH never falls back to plain FTP for it.
+- Downloads cannot write outside the folder you chose, and are marked as coming from the internet.
 
-RemoteSSH 1.x for Windows and Linux does not update itself to 2.0. Do this once:
+[**See the full list of features**](docs/features.md), with keyboard shortcuts, known limitations and what is tested.
 
-1. In RemoteSSH 1.x, choose *File → Export Sites…* and save your sites to a `.remotessh` file. Include passwords
-   only if you want them carried over.
-2. Uninstall RemoteSSH 1.x (Windows: *Settings → Apps*; Linux: `sudo apt remove remotessh`, or delete the old
-   AppImage).
-3. Install 2.0 and choose *File → Import from RemoteSSH…* to bring your sites back.
+## How it works
 
-RemoteSSH 2.0 does not read the 1.x data folder, so sites, known host keys and trusted certificates start fresh.
-You will be asked to confirm each server's host key or certificate again.
+```mermaid
+flowchart LR
+    you(["You"]) --> ui["<b>Interface</b><br>React, in the system web view"]
+    ui <--> core["<b>Rust core</b><br>SFTP, FTP, FTPS, queue, terminal"]
+    core --> keys[("System keychain<br>passwords")]
+    core <--> server[("Your servers")]
+    core -. "once a day" .-> gh["GitHub<br>latest.json"]
+```
 
-## Everyday use
+RemoteSSH is a Tauri app. The Rust core makes every connection and moves every file; the interface only shows them.
+SFTP and the terminal use russh; FTP and FTPS use RemoteSSH's own client on rustls, so each data connection can be
+checked against the server's certificate.
 
-1. Type an address in the bar at the top (for example `sftp://user@example.com`) and press Connect, or open the
-   Site Manager to save a server.
-2. The first time you connect, check the host key or certificate RemoteSSH shows you, then accept it.
-3. Drag files between the two panes, or use the right-click menu. Transfers go into the queue in the panel below.
-4. Open the Terminal tab (Ctrl+`) for a shell on the server, in the folder you are looking at.
-
-Only one copy of RemoteSSH runs at a time.
+It contacts your servers, and GitHub once a day to look for an update. Nothing else, and no analytics. The
+[privacy page](https://fahed-alhammadi.github.io/RemoteSSH/privacy.html) has the details.
 
 ## Updating
 
-<p align="center"><img src="screenshots/linux/settings-updates-light.png" alt="RemoteSSH on Linux: Settings, Updates, with the switch for checking for updates automatically." width="420"></p>
+RemoteSSH looks for a new version once a day, downloads it in the background and offers *Restart to update*. It never
+restarts by itself, and every update must carry the release's Ed25519 signature. You can turn this off in Settings.
 
-The app looks for a new version shortly after it starts and then once a day, by reading
-  one small file (`latest.json`) from the latest GitHub release. It downloads a new version in the background and
-  then offers *Restart to update*: choose *Restart Now*, or *Later* to install it when you quit. *Check for
-  Updates…* always works and asks before it downloads. You can turn automatic checks off in Settings; they are
-  on by default. Every update must carry the release's Ed25519 signature for that exact version, or it is not
-  installed. The `.deb` installs updates through the system, so it asks for an administrator password.
+Coming from the 2.x Mac app, or 1.x on Windows and Linux? Those do not update by themselves: export your sites first,
+see [Installing and updating](docs/guides/install.md#updating-to-30-on-macos).
 
-## Configuration
+## Backup and restore
 
-Everything is set inside the app, under Settings: transfers (parallel transfers, retries, speed limits, what to do
-when a file exists), the connection timeout and keep-alive, the interface (appearance, hidden files, comparison) and
-updates. There are no configuration files to edit.
+*File → Export Sites…* writes your sites to a `.remotessh` file, with passwords only if you choose.
+*File → Import from RemoteSSH…* reads it on any system. [Everyday use](docs/guides/everyday-use.md#where-your-data-is)
+lists where everything else is kept.
 
-**Where data is stored**
-
-| | Sites, known hosts, trusted certificates, queue, settings | Passwords |
-| --- | --- | --- |
-| macOS | `~/Library/Application Support/app.remotessh.RemoteSSH/` | Keychain (service `app.remotessh.RemoteSSH`) |
-| Windows | `%APPDATA%\app.remotessh.RemoteSSH\` | Windows Credential Manager |
-| Linux | `~/.local/share/app.remotessh.RemoteSSH/` | The Secret Service (for example GNOME Keyring), through libsecret |
-
-On Linux without a keyring, passwords are not saved; RemoteSSH asks for them when you connect. The apps contact
-only your servers and GitHub (to look for updates). There are no analytics. The
-[privacy page](https://fahed-alhammadi.github.io/RemoteSSH/privacy.html) has the details, for the apps and the website.
-
-## Screenshots
+## Documentation
 
 | | |
 | --- | --- |
-| <img src="screenshots/linux/app-light.png" alt="RemoteSSH on Linux, light mode: local and remote folders side by side with the activity log." width="420"> | <img src="screenshots/linux/app-dark.png" alt="RemoteSSH on Linux, dark mode: local and remote folders side by side with the activity log." width="420"> |
-| <img src="screenshots/linux/terminal-light.png" alt="The SSH terminal tab open in the folder shown in the remote pane." width="420"> | <img src="screenshots/linux/certificate-light.png" alt="The certificate question for an FTPS server, in plain sentences." width="420"> |
-| <img src="screenshots/linux/about-light.png" alt="About RemoteSSH: brand panel with the version, then Support, Project and Legal rows." width="420"> | <img src="screenshots/macos/app-light.png" alt="RemoteSSH on a Mac, light mode: a download from an FTPS server, with the new file marked in the local pane." width="420"> |
+| [Installing and updating](docs/guides/install.md) | Every system, checksums, updates, moving from older versions, removing it |
+| [Everyday use](docs/guides/everyday-use.md) | Connecting, saving servers, the queue, the terminal, settings, where your data is |
+| [How RemoteSSH keeps you safe](docs/guides/security.md) | Host keys, certificates, passwords, downloads, updates |
+| [All features](docs/features.md) | Everything it does, keyboard shortcuts, known limitations, what is tested |
+| [Getting help](SUPPORT.md) | The usual problems and what to try first |
 
-More in [`screenshots/`](screenshots/).
+## Screenshots
 
-## Tech stack
+<details>
+<summary><b>Show more of RemoteSSH</b></summary>
+<br>
 
-- **App (macOS, Windows, Linux):** [Tauri 2](https://tauri.app) with a Rust core and a React 19 + TypeScript
-  interface, shown in the system's web view (WebKit on macOS and Linux, WebView2 on Windows).
-  - SFTP and the terminal: russh and russh-sftp, with OpenSSH and PuTTY `.ppk` (v2 and v3) keys.
-  - FTP and FTPS: RemoteSSH's own client on rustls, with certificate pinning that also covers data connections.
-  - Passwords: the system keyring (keyring crate). Terminal: xterm.js. Updates: the Tauri updater.
-- **Website:** static HTML, CSS and JavaScript on GitHub Pages.
-
-## Project structure
-
-| Path | What |
+| | |
 | --- | --- |
-| `desktop/` | The app: `src/` is the React interface, `src-tauri/` the Rust core |
-| `Website/` | The website (deployed to GitHub Pages by `.github/workflows/pages.yml`) |
-| `scripts/` | Throwaway SFTP/FTP test servers, the icon generator and the update key converter |
-| `screenshots/` | Screenshots of the apps and the website |
-| `assets/` | The app icon |
+| <img src="screenshots/linux/app-dark.png" alt="RemoteSSH in dark mode: saved sites, both folders side by side and the activity log." width="420"> | <img src="screenshots/macos/app-light.png" alt="RemoteSSH on a Mac: a download from an FTPS server, with the new file marked in the local pane." width="420"> |
+| <img src="screenshots/linux/terminal-dark.png" alt="The terminal tab in dark mode, open in the folder shown in the remote pane." width="420"> | <img src="screenshots/linux/about-light.png" alt="About RemoteSSH: the brand panel with the version, then Support, Project and Legal rows." width="420"> |
+| <img src="docs/assets/updates.png" alt="Settings, Updates: the switch for checking for updates automatically." width="300"> | <img src="screenshots/macos/certificate-dark.png" alt="The certificate question on a Mac, in dark mode." width="420"> |
 
-## Build from source
+</details>
 
-Node.js 22 or later and Rust stable, on macOS, Windows or Linux:
+The Linux pictures come from RemoteSSH 2.0 and the Mac pictures from 3.0, with sample data. The interface is the
+same in 3.0 on every system. More in [`screenshots/`](screenshots/).
 
-```bash
-cd desktop
-npm ci
-npm run tauri dev      # run a development build
-npm test               # interface unit tests
-npm run tauri build    # packages in src-tauri/target/release/bundle/
-```
+## Development
 
-A development run uses the same data folder and keyring entries as an installed RemoteSSH. To keep them apart,
-give it its own identifier: `npm run tauri dev -- --config '{"identifier":"app.remotessh.RemoteSSH.dev"}'`.
-
-Rust tests: `cd desktop/src-tauri && cargo test`. The live SFTP/FTP/FTPS tests run against throwaway local
-servers: `../../scripts/test-servers.sh cargo test --test live_sftp --test live_ftp` (Linux or macOS; needs sshd,
-python3 and openssl). The frontend build also lists the Rust crates' licenses, so install
-[cargo-about](https://github.com/EmbarkStudios/cargo-about) first (`cargo install cargo-about`).
-
-On Ubuntu or Debian, install the build dependencies first:
+Rust and TypeScript, built with [Tauri 2](https://tauri.app). With Node.js 22+ and Rust stable:
 
 ```bash
-sudo apt install build-essential file libssl-dev libwebkit2gtk-4.1-dev \
-  libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+cd desktop && npm ci && npm run tauri dev -- --config '{"identifier":"app.remotessh.RemoteSSH.dev"}'
 ```
 
-On Windows you need the Visual Studio C++ build tools and WebView2, on macOS the Xcode Command Line Tools (see
-Tauri's [prerequisites](https://tauri.app/start/prerequisites/)). A universal Mac build:
-`rustup target add aarch64-apple-darwin x86_64-apple-darwin`, then
-`npm run tauri build -- --target universal-apple-darwin`.
-
-## Known limitations
-
-- **Windows and Linux builds are not code-signed** (the Mac build is). Windows shows *Unknown publisher* and SmartScreen may warn the
-  first time (*More info → Run anyway*). Updates are still checked against the release's Ed25519 signature.
-- **No way back from 2.0 to 1.x data.** 2.0 starts with an empty site list on Windows and Linux. Export from 1.x
-  first, then import (see [Updating from 1.x](#updating-from-1x-on-windows-and-linux)).
-- **Opening a `.remotessh` file** by double-clicking it starts the app but does not import it. Use
-  *File → Import from RemoteSSH…*. The AppImage does not register the file type at all.
-- **Linux without a keyring** does not save passwords.
-- **What is tested.** Unit tests run on macOS, Windows and Linux, and live tests against real SFTP, FTP and FTPS
-  servers on macOS and Linux. The real `.deb` package has been run on Linux and a development build on a Mac. On
-  Windows, the installer and the interface have only been checked by automated runs in GitHub Actions, not by hand
-  on a real PC.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup for each system, the checks CI runs, the live tests and a map of the
+code. Thanks to [Tauri](https://tauri.app), [russh](https://github.com/Eugeny/russh), [rustls](https://github.com/rustls/rustls),
+[React](https://react.dev) and [xterm.js](https://xtermjs.org).
 
 ## Security
 
-- **SFTP host keys** are remembered after you accept them (shown as a SHA-256 fingerprint), and you are warned if a server's key changes.
-- **FTPS certificates** are checked before any password is sent. If one can't be verified, you're told why in plain words and decide whether to connect. *Always Trust* trusts only that certificate (by its SHA-256 fingerprint); if the server later presents a different one, you are warned that it changed.
-- **No silent downgrade.** With *TLS if available*, once a server has used TLS, RemoteSSH refuses to fall back to plain FTP for it, also after a restart.
-- **Passwords** are saved in the system keychain: the macOS Keychain, Windows Credential Manager, or the Secret Service on Linux. Without a keyring, RemoteSSH asks when you connect instead of storing them in plain text.
-- **Downloads** can't write outside the folder you chose, and View/Edit shows scripts and programs in their folder instead of opening them. Downloaded files are marked as coming from the internet (quarantine on macOS, Mark-of-the-Web on Windows), so Gatekeeper and SmartScreen check them.
-- **Terminal.** A folder name with control characters is never typed into the shell, so a hostile file name can't run commands.
-- **Imports** never carry certificate trust from another computer, and sites that use plain FTP are pointed out.
-- **Updates** are installed only if they carry the release's Ed25519 signature for that exact version.
-
-To report a vulnerability, follow [SECURITY.md](SECURITY.md). Please don't open a public issue.
+Found a weak spot? Please [report it privately](https://github.com/Fahed-Alhammadi/RemoteSSH/security/advisories/new), not
+in an issue. [SECURITY.md](SECURITY.md) says what happens then, and
+[How RemoteSSH keeps you safe](docs/guides/security.md) what the app does.
 
 ## Support
 
-*About RemoteSSH* links to the documentation, feedback, the website, the source code and the release notes of the
-installed version. Questions and bug reports go to [GitHub Issues](https://github.com/Fahed-Alhammadi/RemoteSSH/issues).
-Please leave out passwords, private keys and server addresses you don't want to make public.
+Questions and problems go to [GitHub Issues](https://github.com/Fahed-Alhammadi/RemoteSSH/issues). [SUPPORT.md](SUPPORT.md)
+has a few things to look at first, which often solve it. Please leave out passwords, keys and server addresses.
 
 ## Contributing
 
-Bug reports and pull requests are welcome. Keep changes small and focused, run the tests of the app you changed
-(see [Build from source](#build-from-source)), and never put real hosts, users, keys or local paths in code, tests,
-docs or screenshots.
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and please keep to
+the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-RemoteSSH is released under the [MIT License](LICENSE). The libraries it includes keep their own licenses: the npm
-packages are mostly MIT or Apache-2.0, and the Rust crates use MIT,
-Apache-2.0, BSD-3-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0, MPL-2.0, BSL-1.0 (xxhash-rust) and CDLA-Permissive-2.0
-(Mozilla's root certificate list in webpki-roots). The app shows all of them, and its own license, under
-*About RemoteSSH → Legal*; they work offline. The website's IBM Plex fonts are under the
-[SIL Open Font License](Website/fonts/OFL.txt).
+RemoteSSH is free and open source under the [MIT License](LICENSE), and comes without warranty of any kind. The
+libraries it is built with keep their own licenses; the app lists them all under *About RemoteSSH → Legal*, readable
+offline. The website's IBM Plex fonts are under the [SIL Open Font License](Website/fonts/OFL.txt).
+
+---
 
 © 2026 Fahed Alhammadi. All rights reserved.
