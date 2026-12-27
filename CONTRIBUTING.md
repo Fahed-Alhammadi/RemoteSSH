@@ -64,7 +64,16 @@ Live tests against real SFTP, FTP and FTPS servers, on Linux or macOS (needs `ss
 ../../scripts/test-servers.sh cargo test --locked --test live_sftp --test live_ftp --test live_controller
 ```
 
-Both must build without warnings. No `unsafe` outside Windows API calls.
+Tests of saved passwords use the real keyring under a test name. On macOS and Windows:
+
+```bash
+cargo test --lib -- --ignored keyring_keeps
+```
+
+On Linux, `scripts/test-keyring.sh` runs them against a throwaway GNOME Keyring. It only starts in a container or on CI,
+because it ends the keyring of its user.
+
+The interface and the core must build without warnings. No `unsafe` outside Windows API calls.
 
 ## Screenshots
 

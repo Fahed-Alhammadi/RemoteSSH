@@ -2,6 +2,7 @@ name: Desktop
 
 # The Tauri app for macOS, Windows and Linux (desktop/), when its code changes:
 # - test (Ubuntu 22.04, macOS and Windows): unit tests, type check, frontend build, rustfmt, clippy, cargo test;
+#   saved passwords in the real keyring of each system (on Ubuntu scripts/test-keyring.sh);
 #   on Ubuntu and macOS also the live SFTP/FTP/FTPES tests against throwaway local servers (scripts/test-servers.sh).
 # - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly; the weekly run opens one
 #   issue when it finds an advisory.
@@ -50,7 +51,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential file libssl-dev libwebkit2gtk-4.1-dev \
-            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf openssh-server
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf openssh-server gnome-keyring
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -78,6 +79,13 @@ jobs:
         working-directory: desktop/src-tauri
       - run: cargo test --locked
         working-directory: desktop/src-tauri
+      - name: Saved passwords (throwaway GNOME Keyring)
+        if: runner.os == 'Linux'
+        run: ../scripts/test-keyring.sh
+      - name: Saved passwords (Keychain, Credential Manager)
+        if: runner.os != 'Linux'
+        working-directory: desktop/src-tauri
+        run: cargo test --locked --lib -- --ignored --exact store::secrets::tests::keyring_keeps_changes_and_deletes_a_password
       - name: Live SFTP/FTP/FTPES tests
         if: runner.os != 'Windows'
         working-directory: desktop/src-tauri
@@ -101,9 +109,12 @@ jobs:
       - name: Fetch the advisory database
         run: git clone --depth 1 https://github.com/rustsec/advisory-db.git ~/.cargo/advisory-db
       # Fails on vulnerabilities only; "unmaintained" warnings are printed but do not fail.
+      # One exception, zbus 5 (Linux): any program of the same user can cut RemoteSSH off from D-Bus; then a second
+      # start no longer raises the open window. Fixed in zbus 6.9, which `opener` and `tauri-plugin-single-instance`
+      # do not use yet. Remove it when they do (tauri-apps/plugins-workspace issue 3716).
       - name: cargo audit
         id: cargo
-        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock
+        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock --ignore RUSTSEC-2026-0724
       - name: npm audit (runtime dependencies)
         id: npm
         if: always()

@@ -1,8 +1,9 @@
 //! Site passwords in the OS credential store (Windows Credential Manager, Secret Service on Linux,
 //! Keychain on macOS). Without one, passwords are never written to disk.
 
+use keyring_core::{CredentialStore, Entry, Error as KeyringError};
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SecretError {
@@ -40,24 +41,50 @@ impl KeyringStore {
         }
     }
 
-    fn entry(&self, id: &str) -> Result<keyring::Entry, keyring::Error> {
-        keyring::Entry::new(&self.service, id)
+    fn entry(&self, id: &str) -> Result<Entry, KeyringError> {
+        os_store()?.build(&self.service, id, None)
     }
 }
 
-fn backend(e: keyring::Error) -> SecretError {
+/// The credential store of this system. A new one for every use: on Linux it holds the connection to
+/// the Secret Service, which would be dead for the rest of the run once the keyring restarts.
+fn os_store() -> Result<Arc<CredentialStore>, KeyringError> {
+    #[cfg(target_os = "macos")]
+    let store = apple_native_keyring_store::keychain::Store::new()?;
+    #[cfg(target_os = "windows")]
+    let store = windows_native_keyring_store::Store::new()?;
+    #[cfg(target_os = "linux")]
+    let store = dbus_secret_service_keyring_store::Store::new()?;
+    Ok(store)
+}
+
+/// Whether the Secret Service has a default collection. Without one (a keyring that was never set up)
+/// reading only finds nothing, but saving fails.
+#[cfg(target_os = "linux")]
+fn can_add_items() -> bool {
+    use dbus_secret_service::{EncryptionType, SecretService};
+    SecretService::connect(EncryptionType::Dh)
+        .is_ok_and(|service| service.get_default_collection().is_ok())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn can_add_items() -> bool {
+    true
+}
+
+fn backend(e: KeyringError) -> SecretError {
     SecretError::Backend(e.to_string())
 }
 
 impl SecretStore for KeyringStore {
-    /// False when the keyring backend errors on a read probe (no Secret Service, locked and refused...).
-    /// Checked once per run.
+    /// False when the keyring backend errors on a read probe (no Secret Service, locked and refused...)
+    /// or has no place for new passwords. Checked once per run.
     fn available(&self) -> bool {
         *self.available.get_or_init(|| {
             matches!(
                 self.entry(PROBE_ACCOUNT).and_then(|e| e.get_password()),
-                Ok(_) | Err(keyring::Error::NoEntry)
-            )
+                Ok(_) | Err(KeyringError::NoEntry)
+            ) && can_add_items()
         })
     }
 
@@ -79,7 +106,7 @@ impl SecretStore for KeyringStore {
             return Ok(());
         }
         match self.entry(id).and_then(|e| e.delete_credential()) {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
             Err(e) => Err(backend(e)),
         }
     }
@@ -144,18 +171,49 @@ mod tests {
         assert!(off.set("A", "pw").is_err());
     }
 
-    /// Touches the real OS keyring, so it only runs on request: `cargo test -- --ignored keyring`.
+    // The tests below touch the real OS keyring, so they only run on request:
+    // `cargo test --lib -- --ignored keyring_`, on Linux through `scripts/test-keyring.sh`.
+
     #[test]
     #[ignore]
-    fn keyring_smoke_test() {
+    fn keyring_keeps_changes_and_deletes_a_password() {
         let k = KeyringStore::new("app.remotessh.RemoteSSH.test");
-        if !k.available() {
-            return;
+        assert!(k.available());
+        for password in ["pw", "pä$$ wörd 日本語 🔑"] {
+            k.set("SMOKE-TEST-ID", password).unwrap();
+            assert_eq!(k.get("SMOKE-TEST-ID").as_deref(), Some(password));
         }
-        k.set("SMOKE-TEST-ID", "pw").unwrap();
-        assert_eq!(k.get("SMOKE-TEST-ID").as_deref(), Some("pw"));
         k.delete("SMOKE-TEST-ID").unwrap();
         assert_eq!(k.get("SMOKE-TEST-ID"), None);
         k.delete("SMOKE-TEST-ID").unwrap();
+    }
+
+    /// Needs a Secret Service without a default collection.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn new_keyring_without_a_default_collection_is_unavailable() {
+        let k = KeyringStore::new("app.remotessh.RemoteSSH.test");
+        assert!(!k.available());
+        assert!(matches!(k.set("ID", "pw"), Err(SecretError::Unavailable)));
+    }
+
+    /// Needs an unlocked keyring in this session; ends it and starts it again.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn restarted_keyring_is_used_again() {
+        let sh = |script: &str| {
+            let ok = std::process::Command::new("sh")
+                .args(["-c", script])
+                .status();
+            assert!(ok.unwrap().success(), "{script}");
+        };
+        let k = KeyringStore::new("app.remotessh.RemoteSSH.test");
+        k.set("RESTART-TEST-ID", "pw").unwrap();
+        sh("pkill -u \"$(id -u)\" gnome-keyring-d; sleep 1");
+        sh("printf test | gnome-keyring-daemon --unlock --components=secrets >/dev/null; sleep 1");
+        assert_eq!(k.get("RESTART-TEST-ID").as_deref(), Some("pw"));
+        k.delete("RESTART-TEST-ID").unwrap();
     }
 }

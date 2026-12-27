@@ -3,6 +3,18 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## 3.0.3 (2026-12-27)
+
+**Paste in the terminal now works on Linux and no longer asks for permission on Windows. The library that stores
+passwords is updated; your saved passwords stay.**
+
+- Linux: Ctrl+Shift+V and *Paste* in the terminal did nothing. They now paste.
+- Windows: the first paste in the terminal opened a system question ("http://tauri.localhost wants to see text and
+  images copied to the clipboard"), and *Block* turned pasting off. The question is gone.
+- Saved passwords: the `keyring` library is updated from version 3 to the packages of version 4 (`keyring-core` and one
+  package per system). Passwords are stored in the same place under the same names, so nothing needs to be saved again.
+- Development: tests of saved passwords now run in the real keyring of each system on every push.
+
 ## 3.0.2 (2026-12-27)
 
 **Fixes the second Dock icon after an update on the Mac, and updates the SSH library with security fixes.**
