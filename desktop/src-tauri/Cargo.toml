@@ -32,7 +32,7 @@ thiserror = "2.0.21"
 tokio = { version = "1.53.4", features = ["rt", "time", "sync", "macros", "test-util", "rt-multi-thread", "net", "fs", "io-util"] }
 async-trait = "0.1.92"
 tokio-util = "0.7.19"
-russh = "0.66.2"
+russh = "0.67.1"
 russh-sftp = "4.0.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

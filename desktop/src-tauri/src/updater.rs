@@ -546,6 +546,16 @@ mod plugin {
         }
 
         fn restart(&self) {
+            // Not Tauri's `restart()` on a Mac: it starts a second copy first (see `restart.rs`).
+            #[cfg(target_os = "macos")]
+            match crate::restart::open_after_exit() {
+                Ok(true) => return self.app.exit(0),
+                Ok(false) => {}
+                Err(e) => self.log(
+                    LogKind::Error,
+                    &format!("The restart could not wait for this version to end: {e}"),
+                ),
+            }
             self.app.restart();
         }
 

@@ -3,6 +3,20 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## 3.0.2 (2026-12-27)
+
+**Fixes the second Dock icon after an update on the Mac, and updates the SSH library with security fixes.**
+
+**Before you update (Mac only):** the version you have now does the restart, so the second icon can appear one last
+time after this update. If it does, quit RemoteSSH and open it again. Later updates restart with one icon.
+
+- macOS: after *Restart Now*, the new version opens only once the old one has ended. Before, it opened too early, and
+  the Dock could show it as a second icon beside the one you keep there.
+- SFTP and terminal: the SSH library `russh` is updated to 0.67.1. A server that changes its host key in the middle of
+  a session is now refused, and a hostile server can no longer fill the app's memory by opening channels.
+- App: the other libraries are updated to their newest compatible versions.
+- Release workflow: `softprops/action-gh-release` is updated to 3.1.1 and `taiki-e/install-action` to 2.91.10.
+
 ## 3.0.1 (2026-12-21)
 
 **Dependency updates. Also the first update that installed 3.0 apps receive through the built-in updater, Mac
