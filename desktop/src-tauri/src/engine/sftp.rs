@@ -391,16 +391,15 @@ impl SftpSession {
         timer: ConnectTimer,
     ) -> Result<SftpSession> {
         let site = &ctx.site;
-        let config = Arc::new(client::Config {
-            preferred: preferred_algorithms(),
-            keepalive_interval: ctx.options.keep_alive.then_some(KEEPALIVE),
-            keepalive_max: 3,
-            nodelay: true,
-            // ssh2 accepts group-exchange primes from 2048 bits (RFC 8270); russh's default
-            // minimum is 3072, which would refuse servers ssh2 connected to.
-            gex: client::GexParams::new(2048, 8192, 8192).unwrap_or_default(),
-            ..Default::default()
-        });
+        let mut config = client::Config::default();
+        config.preferred = preferred_algorithms();
+        config.keepalive_interval = ctx.options.keep_alive.then_some(KEEPALIVE);
+        config.keepalive_max = 3;
+        config.nodelay = true;
+        // ssh2 accepts group-exchange primes from 2048 bits (RFC 8270); russh's default
+        // minimum is 3072, which would refuse servers ssh2 connected to.
+        config.gex = client::GexParams::new(2048, 8192, 8192).unwrap_or_default();
+        let config = Arc::new(config);
         let (closed_tx, closed) = watch::channel(false);
         let handler = Handler {
             ctx: ctx.clone(),

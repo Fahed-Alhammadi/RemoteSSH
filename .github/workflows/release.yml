@@ -73,7 +73,7 @@ jobs:
         with:
           toolchain: stable
       # The frontend build lists the Rust crates' licenses for About (scripts/notices.mjs).
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: cargo-about@0.9.3
       - run: npm ci
@@ -435,7 +435,7 @@ jobs:
           toolchain: stable
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       # The frontend build lists the Rust crates' licenses for About (scripts/notices.mjs).
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: cargo-about@0.9.3
       - run: npm ci
@@ -552,7 +552,7 @@ jobs:
             test -f "$ARTIFACTS/$f" || { echo "::error::$f is missing"; exit 1; }
           done
           ls -l "$ARTIFACTS"
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           name: ${{ github.ref_name }}
           draft: false
