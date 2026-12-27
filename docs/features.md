@@ -56,6 +56,10 @@ On a Mac use ⌘ where this table says Ctrl. When the terminal has the focus, ke
   *File → Import from RemoteSSH…*. The AppImage does not register the file type at all.
 - **Linux without a keyring** does not save passwords.
 - **The terminal** is for SFTP sites only.
+- **Paste from the terminal's right-click menu on a Mac** shows a small *Paste* button from macOS that you click once
+  more when the text comes from another app. ⌘V pastes at once.
+- **Paste on Linux** needs a program that offers its text as plain text (`text/plain`), as desktop apps do. Text from a
+  few old X11 tools, such as `xclip` with its default settings, pastes nothing.
 
 ## What is tested
 
@@ -63,7 +67,9 @@ On a Mac use ⌘ where this table says Ctrl. When the terminal has the focus, ke
   pull request.
 - Live tests against real SFTP, FTP and FTPS servers (started for the test by `scripts/test-servers.sh`) run on macOS
   and Linux.
-- The real `.deb` package has been run on Linux. The signed Mac release has been installed, and 3.0.0 updated itself
-  to 3.0.1 through the built-in updater.
-- On Windows, the installer and the interface have only been checked by automated runs in GitHub Actions, not by
-  hand on a real PC. The update from one version to the next has not been seen on Windows and Linux yet.
+- Saved passwords are tested in the real Keychain, Credential Manager and GNOME Keyring, on every push and pull request.
+- The signed Mac release has been installed and has updated itself through the built-in updater.
+- For 3.0.3, test builds updated themselves on macOS, on Windows 11 and on Linux (`.deb` and AppImage), and found the
+  password saved before the update. The Windows app was also used in a real desktop session: connecting, uploading,
+  downloading, View/Edit, the terminal with copy and paste, and FTPS. All of this was on x64 for Windows and Linux, and
+  on Apple silicon for the Mac.

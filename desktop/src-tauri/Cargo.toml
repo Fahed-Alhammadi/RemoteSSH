@@ -24,7 +24,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1.20.0", features = ["v4"] }
 percent-encoding = "2.3.2"
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+# Saved passwords (store/secrets.rs): keyring 4 split into this and one store per system, further down.
+keyring-core = "1.1.1"
 sha2 = "0.11"
 base64 = "0.23.1"
 chrono = "0.4.46"
@@ -48,6 +49,14 @@ tauri-plugin-single-instance = "2"
 # Quarantine attribute on downloads (engine/local_fs.rs mark_from_internet).
 [target.'cfg(target_os = "macos")'.dependencies]
 xattr = "1.7.0"
+apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = { version = "1.1.0", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service-keyring-store = { version = "1.1.0", features = ["crypto-rust"] }
+dbus-secret-service = { version = "4.2.1", features = ["crypto-rust"] }
 
 [profile.release]
 codegen-units = 1

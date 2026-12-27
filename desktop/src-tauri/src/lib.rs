@@ -61,6 +61,9 @@ pub fn run() {
                 .expect("window config");
             tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
                 .theme(theme)
+                // Paste in the terminal reads the clipboard. Without this, WebView2 (Windows) asks
+                // "http://tauri.localhost wants to see text and images copied to the clipboard".
+                .enable_clipboard_access()
                 .on_navigation(is_app_origin)
                 .on_new_window(|url, _| {
                     // External links (About) open in the browser; the app never opens a window.
