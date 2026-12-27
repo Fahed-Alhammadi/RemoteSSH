@@ -5,6 +5,8 @@ pub mod engine;
 pub mod log;
 pub mod menu;
 pub mod prompts;
+#[cfg(target_os = "macos")]
+mod restart;
 pub mod site;
 pub mod store;
 pub mod terminal;
