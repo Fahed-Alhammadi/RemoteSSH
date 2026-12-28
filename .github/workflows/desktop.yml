@@ -6,12 +6,24 @@ name: Desktop
 #   on Ubuntu and macOS also the live SFTP/FTP/FTPES tests against throwaway local servers (scripts/test-servers.sh).
 # - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly; the weekly run opens one
 #   issue when it finds an advisory.
+# - plan: after a merge, nothing runs again when the pull request already passed with exactly the same files.
+# release.yml asks for a passed run with the same files; its list of paths (job tested) must match the one below.
 on:
   push:
     branches: [main]
-    paths: ['desktop/**', 'scripts/**', 'LICENSE', '.github/workflows/desktop.yml']
+    paths: &code
+      - 'desktop/**'
+      - 'scripts/**'
+      - 'LICENSE'
+      - '.github/workflows/desktop.yml'
+      # Tools for pictures: no test runs them.
+      - '!desktop/e2e/**'
+      - '!scripts/linux-screenshots.sh'
+      - '!scripts/make-icon.swift'
+      - '!scripts/readme-pictures.mjs'
   pull_request:
-    paths: ['desktop/**', 'scripts/**', 'LICENSE', '.github/workflows/desktop.yml']
+    branches: [main]
+    paths: *code
   schedule:
     - cron: '23 5 * * 1'
   workflow_dispatch:
@@ -29,9 +41,33 @@ env:
   AWS_LC_SYS_PREBUILT_NASM: 1
 
 jobs:
+  plan:
+    name: Tested already?
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.proof.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # to compare with earlier commits
+      - run: shellcheck scripts/ci-proof.sh scripts/ci-proof-test.sh
+      - run: scripts/ci-proof-test.sh
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: scripts/ci-proof.sh same-files desktop.yml
+
   test:
     name: Test (${{ matrix.os }})
-    if: github.event_name != 'schedule'
+    needs: plan
+    if: needs.plan.outputs.tested == 'false'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -92,6 +128,8 @@ jobs:
         run: ../../scripts/test-servers.sh cargo test --locked --test live_sftp --test live_ftp --test live_controller
 
   audit:
+    needs: plan # skipped in the weekly run
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || needs.plan.outputs.tested == 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -2,6 +2,7 @@ name: Release
 
 # Push a tag like v2.1.0 to build every platform and publish one GitHub release with all the packages.
 # The app versions come from the tag. Nothing is published if any job fails.
+# - tested: on a tag, stops everything unless desktop.yml passed with the same files (scripts/ci-proof.sh).
 # - desktop: builds the Tauri app (desktop/) for Windows x64 + arm64 (NSIS, per user) and Linux x64 + arm64
 #   (AppImage, .deb, built on Ubuntu 22.04). No secrets and no environment: build scripts, proc-macros and npm
 #   build tools run here, so the update key is never present.
@@ -32,8 +33,29 @@ env:
   AWS_LC_SYS_PREBUILT_NASM: 1
 
 jobs:
+  tested:
+    name: Tests passed with these files
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # to compare with earlier commits
+      # The paths are the ones that start desktop.yml.
+      - if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          scripts/ci-proof.sh release desktop.yml desktop scripts LICENSE .github/workflows/desktop.yml
+          ':!desktop/e2e' ':!scripts/linux-screenshots.sh' ':!scripts/make-icon.swift' ':!scripts/readme-pictures.mjs'
+
   desktop:
     name: Build ${{ matrix.name }}
+    needs: tested
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -383,6 +405,7 @@ jobs:
 
   macos:
     name: Build macOS (universal)
+    needs: tested
     runs-on: macos-15
     timeout-minutes: 90
     # Tag runs only: the environment holds the signing certificate. A manual run builds the app unsigned.
