@@ -3,9 +3,10 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
-## 3.1.0 (2026-12-29)
+## 3.1.1 (2026-12-29)
 
-**A new look, and a long list of fixes.**
+**A new look, and a long list of fixes. On Windows in a virtual machine, RemoteSSH no longer closes by itself when it
+connects.** (3.1.0 was not published: this fault was found in its last check.)
 
 - **New design** in light and dark: floating panels on a soft coloured background, rounder controls, and a coloured badge
   for every site (green for SFTP, blue for FTP with TLS, orange for plain FTP).
@@ -13,6 +14,8 @@ All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
   the files more room; it stays that way after a restart. The switch for system, light or dark is at the bottom.
 - On Linux the design is drawn without soft shadows and blur, so that it stays quick without a graphics card.
 
+- **Windows:** RemoteSSH could close by itself at a connection, above all in virtual machines. The encryption library
+  ended the app when the processor's timing was uneven; it now takes its random numbers from the operating system.
 - **Terminal:** *Open Terminal Here* could type into the shell of another server when two sites have the same user and
   host but different ports. It now opens a new shell for the other site.
 - **Quickconnect:** `ftpes://` (TLS required) and `ftp://` (TLS if available) to the same server are now two separate

@@ -1,0 +1,6 @@
+# aws-lc (the encryption of TLS and SSH) takes its random numbers from the operating system, not from the CPU's timing.
+# With the default, the app can end by itself at the first connection when that timing is uneven, seen on Windows in
+# virtual machines: https://github.com/aws/aws-lc-rs/issues/1072. This is the maker's own switch. Remove it once
+# aws-lc falls back by itself (https://github.com/aws/aws-lc/issues/3865).
+[env]
+AWS_LC_SYS_NO_JITTER_ENTROPY = "1"
