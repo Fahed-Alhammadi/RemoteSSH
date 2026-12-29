@@ -129,6 +129,8 @@ pub struct AppSettings {
     pub show_directory_comparison: bool,
     pub check_for_updates: bool,
     pub theme: ThemeMode,
+    /// The sites sidebar is shrunk to a strip of initials.
+    pub sidebar_collapsed: bool,
 }
 
 impl Default for AppSettings {
@@ -146,6 +148,7 @@ impl Default for AppSettings {
             show_directory_comparison: true,
             check_for_updates: true,
             theme: ThemeMode::System,
+            sidebar_collapsed: false,
         }
     }
 }
@@ -427,7 +430,7 @@ mod tests {
     #[test]
     fn settings_default_matches_typescript() {
         round_trip::<AppSettings>(
-            r#"{"maxConcurrentTransfers":2,"defaultOverwriteDownload":"ask","defaultOverwriteUpload":"ask","showHiddenFiles":true,"downloadLimitKiB":0,"uploadLimitKiB":0,"connectTimeout":20,"keepAlive":true,"retryCount":2,"showDirectoryComparison":true,"checkForUpdates":true,"theme":"system"}"#,
+            r#"{"maxConcurrentTransfers":2,"defaultOverwriteDownload":"ask","defaultOverwriteUpload":"ask","showHiddenFiles":true,"downloadLimitKiB":0,"uploadLimitKiB":0,"connectTimeout":20,"keepAlive":true,"retryCount":2,"showDirectoryComparison":true,"checkForUpdates":true,"theme":"system","sidebarCollapsed":false}"#,
         );
         let defaults = serde_json::to_value(AppSettings::default()).unwrap();
         let from_empty: AppSettings = serde_json::from_str("{}").unwrap();

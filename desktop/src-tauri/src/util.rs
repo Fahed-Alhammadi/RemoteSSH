@@ -67,7 +67,11 @@ pub mod remote_path {
 }
 
 pub mod permissions {
-    /// "drwxr-xr-x" for a full st_mode (the type comes from the mode's file-type bits).
+    /// setuid, setgid and sticky.
+    pub const SPECIAL: u32 = 0o7000;
+
+    /// "drwxr-xr-x" for a full st_mode (the type comes from the mode's file-type bits); setuid, setgid and
+    /// sticky show in the execute places, as `ls` does ("-rwsr-xr-x").
     pub fn symbolic(mode: u32) -> String {
         let kind = match mode & 0o170000 {
             0o040000 => 'd',
@@ -79,7 +83,17 @@ pub mod permissions {
             let bits = (mode >> shift) & 0o7;
             out.push(if bits & 4 != 0 { 'r' } else { '-' });
             out.push(if bits & 2 != 0 { 'w' } else { '-' });
-            out.push(if bits & 1 != 0 { 'x' } else { '-' });
+            let special = match shift {
+                6 => (mode & 0o4000 != 0).then_some('s'),
+                3 => (mode & 0o2000 != 0).then_some('s'),
+                _ => (mode & 0o1000 != 0).then_some('t'),
+            };
+            out.push(match (special, bits & 1 != 0) {
+                (Some(c), true) => c,
+                (Some(c), false) => c.to_ascii_uppercase(),
+                (None, true) => 'x',
+                (None, false) => '-',
+            });
         }
         out
     }
@@ -88,7 +102,7 @@ pub mod permissions {
     pub fn parse(text: &str) -> Option<u32> {
         let chars: Vec<char> = text.chars().collect();
         if (chars.len() == 3 || chars.len() == 4) && chars.iter().all(|c| ('0'..='7').contains(c)) {
-            return u32::from_str_radix(text, 8).ok().map(|n| n & 0o777);
+            return u32::from_str_radix(text, 8).ok();
         }
         if chars.len() < 10 {
             return None;
@@ -98,13 +112,21 @@ pub mod permissions {
             if !matches!(c, '-' | 'S' | 'T') {
                 mode |= 1 << (9 - i);
             }
+            if matches!(c, 's' | 'S' | 't' | 'T') {
+                mode |= match i {
+                    3 => 0o4000,
+                    6 => 0o2000,
+                    9 => 0o1000,
+                    _ => 0,
+                };
+            }
         }
         Some(mode)
     }
 
-    /// Three octal digits ("007").
+    /// Three octal digits ("007"), four with setuid, setgid or sticky ("4755").
     pub fn octal(bits: u32) -> String {
-        format!("{:03o}", bits & 0o777)
+        format!("{:03o}", bits & 0o7777)
     }
 
     /// A folder's mode in a recursive chmod: execute (open) wherever read is allowed, so 644 becomes 755.
@@ -184,9 +206,20 @@ mod tests {
         assert_eq!(permissions::parse("644"), Some(0o644));
         assert_eq!(permissions::parse("rw"), None);
         assert_eq!(permissions::parse("89"), None);
-        assert_eq!(permissions::parse("---S--S--T"), Some(0));
         assert_eq!(permissions::octal(0o7), "007");
-        assert_eq!(permissions::octal(0o1755), "755");
+        assert_eq!(permissions::octal(0o100755), "755");
+        // setuid, setgid and sticky survive the way from the server to the dialog and back.
+        for (mode, text) in [
+            (0o4755, "-rwsr-xr-x"),
+            (0o2755, "-rwxr-sr-x"),
+            (0o1777, "-rwxrwxrwt"),
+            (0o7000, "---S--S--T"),
+        ] {
+            assert_eq!(permissions::symbolic(0o100000 | mode), text);
+            assert_eq!(permissions::parse(text), Some(mode));
+            assert_eq!(permissions::octal(mode), format!("{mode:04o}"));
+            assert_eq!(permissions::parse(&permissions::octal(mode)), Some(mode));
+        }
     }
 
     #[test]

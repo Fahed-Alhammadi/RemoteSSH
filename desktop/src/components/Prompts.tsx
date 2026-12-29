@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { FilePen, Fingerprint, KeyRound, Pencil, ShieldAlert, ShieldQuestion, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { ChmodAnswer, OverwriteAnswer, PromptRequest, TrustAnswer } from '../shared/types'
 import { formatDate, formatSize, Permissions } from '../shared/util'
@@ -68,6 +68,12 @@ function TextPrompt({ request, icon, done }: {
   done: (v: string | null) => void
 }) {
   const [value, setValue] = useState(request.kind === 'text' ? request.initial : '')
+  const input = useRef<HTMLInputElement>(null)
+  // The name without its extension, ready to be typed over; once only, not whenever the window gets the focus back.
+  useLayoutEffect(() => {
+    const dot = value.lastIndexOf('.')
+    input.current?.setSelectionRange(0, dot > 0 ? dot : value.length)
+  }, [])
   return (
     <Modal title={request.title} icon={icon ?? (request.kind === 'password' ? KeyRound : Pencil)} onClose={() => done(null)} width={440}
       footer={<>
@@ -78,14 +84,11 @@ function TextPrompt({ request, icon, done }: {
         <label className="field">
           <span>{request.message}</span>
           <input
+            ref={input}
             type={request.kind === 'password' ? 'password' : 'text'}
             value={value}
             autoFocus
             spellCheck={false}
-            onFocus={(e) => {
-              const dot = e.target.value.lastIndexOf('.')
-              e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length)
-            }}
             onChange={(e) => setValue(e.target.value)}
           />
         </label>
@@ -178,6 +181,7 @@ function ChmodPrompt({ request, done }: { request: Extract<PromptRequest, { kind
     setMode(m)
     setText(Permissions.octal(m))
   }
+  const valid = (s: string) => /^[0-7]{3,4}$/.test(s)
   const groups = [['Owner', 6], ['Group', 3], ['Public', 0]] as const
   const bits = [['Read', 4], ['Write', 2], ['Execute', 1]] as const
   const title = request.names.length === 1 ? request.names[0] : `${request.names.length} items`
@@ -185,7 +189,7 @@ function ChmodPrompt({ request, done }: { request: Extract<PromptRequest, { kind
     <Modal title={`Change permissions – ${title}`} icon={KeyRound} onClose={() => done(null)} width={460}
       footer={<>
         <button type="button" onClick={() => done(null)}>Cancel</button>
-        <button type="button" className="primary" disabled={!/^[0-7]{3}$/.test(text)} onClick={() => done({ mode, recursive })}>Apply</button>
+        <button type="button" className="primary" disabled={!valid(text)} onClick={() => done({ mode, recursive })}>Apply</button>
       </>}>
       <div className="chmod-grid">
         <span />
@@ -202,10 +206,10 @@ function ChmodPrompt({ request, done }: { request: Extract<PromptRequest, { kind
       </div>
       <label className="field inline">
         <span>Numeric value</span>
-        <input className="mono" value={text} maxLength={3} inputMode="numeric" aria-invalid={!/^[0-7]{3}$/.test(text)}
+        <input className="mono" value={text} maxLength={4} inputMode="numeric" aria-invalid={!valid(text)}
           onChange={(e) => {
             setText(e.target.value)
-            if (/^[0-7]{3}$/.test(e.target.value)) setMode(parseInt(e.target.value, 8))
+            if (valid(e.target.value)) setMode(parseInt(e.target.value, 8))
           }} />
       </label>
       <label className="check"><input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} /> Apply to subdirectories and files</label>

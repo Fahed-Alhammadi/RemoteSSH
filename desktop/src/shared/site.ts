@@ -76,9 +76,11 @@ export function effectiveUser(site: Site): string {
 }
 
 export function displayAddress(site: Site): string {
-  const scheme = site.serverProtocol === 'sftp' ? 'sftp' : site.encryption === 'requireImplicit' ? 'ftps' : 'ftp'
-  const user = effectiveUser(site)
-  return `${scheme}://${user ? `${user}@` : ''}${site.host}:${effectivePort(site)}`
+  const scheme = site.serverProtocol === 'sftp' ? 'sftp' : { requireImplicit: 'ftps', requireExplicit: 'ftpes', explicitIfAvailable: 'ftp', plain: 'ftp' }[site.encryption]
+  // An "@", ":" or "/" in the name would end it early.
+  const user = encodeURIComponent(effectiveUser(site))
+  const host = site.host.includes(':') && !site.host.startsWith('[') ? `[${site.host}]` : site.host
+  return `${scheme}://${user ? `${user}@` : ''}${host}:${effectivePort(site)}`
 }
 
 export class InputError extends Error {}

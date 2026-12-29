@@ -32,22 +32,26 @@ export const Permissions = {
     let out = type
     for (let shift = 6; shift >= 0; shift -= 3) {
       const bits = (mode >> shift) & 0o7
-      out += (bits & 4 ? 'r' : '-') + (bits & 2 ? 'w' : '-') + (bits & 1 ? 'x' : '-')
+      const special = mode & (shift === 6 ? 0o4000 : shift === 3 ? 0o2000 : 0o1000) ? (shift ? 's' : 't') : null
+      const x = bits & 1 ? (special ?? 'x') : (special?.toUpperCase() ?? '-')
+      out += (bits & 4 ? 'r' : '-') + (bits & 2 ? 'w' : '-') + x
     }
     return out
   },
   bits(text: string): number | null {
-    if ((text.length === 3 || text.length === 4) && /^[0-7]+$/.test(text)) return parseInt(text, 8) & 0o777
+    if ((text.length === 3 || text.length === 4) && /^[0-7]+$/.test(text)) return parseInt(text, 8)
     if (text.length < 10) return null
     let mode = 0
     for (let i = 1; i <= 9; i++) {
       const c = text[i]
       if (c !== '-' && c !== 'S' && c !== 'T') mode |= 1 << (9 - i)
+      if (/[sStT]/.test(c)) mode |= { 3: 0o4000, 6: 0o2000, 9: 0o1000 }[i] ?? 0
     }
     return mode
   },
+  /** Three digits ("007"), four with setuid, setgid or sticky ("4755"). */
   octal(bits: number): string {
-    return (bits & 0o777).toString(8).padStart(3, '0')
+    return (bits & 0o7777).toString(8).padStart(3, '0')
   },
   /** A folder's mode in a recursive chmod: execute (open) wherever read is allowed, so 644 becomes 755. */
   folderMode(mode: number): number {
@@ -78,7 +82,7 @@ export function formatDate(ms: number | null | undefined): string {
 export function fileType(name: string, isDirectory: boolean): string {
   if (isDirectory) return 'Directory'
   const dot = name.lastIndexOf('.')
-  return dot > 0 ? `${name.slice(dot + 1).toUpperCase()}-file` : 'File'
+  return dot > 0 && dot < name.length - 1 ? `${name.slice(dot + 1).toUpperCase()}-file` : 'File'
 }
 
 export function errorMessage(error: unknown): string {

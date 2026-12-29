@@ -3,7 +3,8 @@
 
 use keyring_core::{CredentialStore, Entry, Error as KeyringError};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SecretError {
@@ -25,19 +26,33 @@ pub trait SecretStore: Send + Sync {
 /// An account that no site id can equal, used to find out whether the backend works.
 const PROBE_ACCOUNT: &str = "availability-probe";
 
+/// Whether the keyring works. Only a "yes" is kept: a keyring that is locked or still starting when the
+/// app opens is found later.
+#[derive(Default)]
+struct Available(AtomicBool);
+
+impl Available {
+    fn get(&self, probe: impl Fn() -> bool) -> bool {
+        if !self.0.load(Ordering::Relaxed) && probe() {
+            self.0.store(true, Ordering::Relaxed);
+        }
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
 /// The OS keyring. `service` is the app identifier (`app.remotessh.RemoteSSH`, `.dev` for a
 /// development run), never "RemoteSSH": the old SwiftUI Mac app (2.x and older) kept its Keychain
 /// items under that name. The account is the site id.
 pub struct KeyringStore {
     service: String,
-    available: OnceLock<bool>,
+    available: Available,
 }
 
 impl KeyringStore {
     pub fn new(service: &str) -> Self {
         Self {
             service: service.to_owned(),
-            available: OnceLock::new(),
+            available: Available::default(),
         }
     }
 
@@ -78,9 +93,9 @@ fn backend(e: KeyringError) -> SecretError {
 
 impl SecretStore for KeyringStore {
     /// False when the keyring backend errors on a read probe (no Secret Service, locked and refused...)
-    /// or has no place for new passwords. Checked once per run.
+    /// or has no place for new passwords.
     fn available(&self) -> bool {
-        *self.available.get_or_init(|| {
+        self.available.get(|| {
             matches!(
                 self.entry(PROBE_ACCOUNT).and_then(|e| e.get_password()),
                 Ok(_) | Err(KeyringError::NoEntry)
@@ -169,6 +184,15 @@ mod tests {
         let off = MemorySecrets::new(false);
         assert!(!off.available());
         assert!(off.set("A", "pw").is_err());
+    }
+
+    /// A keyring that was locked or slow at the start of the app is found once it answers.
+    #[test]
+    fn an_unavailable_keyring_is_probed_again() {
+        let known = Available::default();
+        assert!(!known.get(|| false));
+        assert!(known.get(|| true));
+        assert!(known.get(|| panic!("a working keyring is not probed again")));
     }
 
     // The tests below touch the real OS keyring, so they only run on request:

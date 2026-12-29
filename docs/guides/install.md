@@ -17,7 +17,7 @@ Every [release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest) ha
 
 ## Which file
 
-Sizes are from 3.0.1.
+Sizes are from 3.1.0.
 
 | System | Requirements | File | Size |
 | --- | --- | --- | --- |

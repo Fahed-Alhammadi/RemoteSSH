@@ -7,6 +7,7 @@ import type { TerminalEvent } from '../shared/api'
 import { errorMessage, hasControlChars, RemotePath, shellQuote } from '../shared/util'
 import { api } from '../api'
 import { useDropTarget, type OwnDragPayload } from '../drag'
+import { ShellSize } from '../shellSize'
 import { ContextMenu } from './ui'
 
 export type TerminalStatus = 'connecting' | 'connected' | 'disconnected'
@@ -61,6 +62,7 @@ export function TerminalView(props: {
   const panel = useRef<HTMLDivElement>(null)
   const term = useRef<{ xterm: Terminal; fit: FitAddon; show: (e: TerminalEvent) => void } | null>(null)
   const shellID = useRef<number | null>(null)
+  const size = useRef(new ShellSize((id, cols, rows) => void api.terminalResize(id, cols, rows)))
   /** Output for shells whose id the renderer has not received yet. */
   const early = useRef(new Map<number, TerminalEvent[]>())
   const onStatus = useRef(props.onStatus)
@@ -69,9 +71,9 @@ export function TerminalView(props: {
 
   const copy = () => {
     const text = term.current?.xterm.getSelection()
-    if (text) void navigator.clipboard.writeText(text)
+    if (text) navigator.clipboard.writeText(text).catch(() => undefined)
   }
-  const paste = () => void navigator.clipboard.readText().then((text) => text && term.current?.xterm.paste(text))
+  const paste = () => void navigator.clipboard.readText().then((text) => text && term.current?.xterm.paste(text), () => undefined)
 
   // Create the terminal once.
   useEffect(() => {
@@ -89,7 +91,7 @@ export function TerminalView(props: {
     // Ctrl+C stays "interrupt"; on Windows/Linux copy and paste are Ctrl+Shift+C/V like other terminals.
     xterm.attachCustomKeyEventHandler((e) => {
       if (e.type !== 'keydown') return true
-      if (e.ctrlKey && e.code === 'Backquote') return false // App handles Ctrl+` (show/hide the terminal).
+      if (e.ctrlKey && !e.shiftKey && e.code === 'Backquote') return false // App handles Ctrl+` (show/hide the terminal).
       if (!isMac && e.ctrlKey && e.shiftKey && (e.code === 'KeyC' || e.code === 'KeyV')) {
         e.preventDefault()
         if (e.code === 'KeyC') copy()
@@ -100,7 +102,7 @@ export function TerminalView(props: {
     })
     const subs = [
       xterm.onData((data) => shellID.current != null && void api.terminalInput(shellID.current, data)),
-      xterm.onResize(({ cols, rows }) => shellID.current != null && void api.terminalResize(shellID.current, cols, rows)),
+      xterm.onResize(({ cols, rows }) => size.current.changed(cols, rows)),
     ]
     const show = (e: TerminalEvent) => {
       // The ack after drawing lets the main process pause the SSH channel while xterm is behind.
@@ -108,6 +110,7 @@ export function TerminalView(props: {
       if (e.ended) {
         xterm.write(`\r\n\x1b[2m[Session ended: ${e.ended}]\x1b[0m\r\n`)
         shellID.current = null
+        size.current.closed()
         onStatus.current('disconnected')
       }
     }
@@ -128,6 +131,7 @@ export function TerminalView(props: {
       subs.forEach((s) => s.dispose())
       if (shellID.current != null) void api.terminalClose(shellID.current)
       shellID.current = null
+      size.current.closed()
       xterm.dispose()
       term.current = null
     }
@@ -147,22 +151,28 @@ export function TerminalView(props: {
     }
     if (shellID.current != null) void api.terminalClose(shellID.current)
     shellID.current = null
+    size.current.closed()
     let cancelled = false
     xterm.reset()
     fit.fit()
     onStatus.current('connecting')
-    api.terminalOpen(xterm.cols, xterm.rows, dir).then(
+    const { cols, rows } = xterm
+    size.current.changed(cols, rows)
+    api.terminalOpen(cols, rows, dir).then(
       (id) => {
         if (cancelled) return void api.terminalClose(id)
         shellID.current = id
+        size.current.opened(id, cols, rows)
         onStatus.current('connected')
         for (const e of early.current.get(id) ?? []) show(e)
         early.current.clear()
         xterm.focus()
       },
       (e) => {
+        early.current.clear()
         if (cancelled) return
-        xterm.write(`\x1b[31m${errorMessage(e)}\x1b[0m\r\n`)
+        // Parts of the message may come from the server: no escape sequences.
+        xterm.write(`\x1b[31m${errorMessage(e).replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ')}\x1b[0m\r\n`)
         onStatus.current('disconnected')
       },
     )

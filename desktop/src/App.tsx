@@ -33,7 +33,7 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
 import { SiteManager } from './components/SiteManager'
 import { StatusBar } from './components/StatusBar'
-import { IconButton, type MenuEntry } from './components/ui'
+import { dialogOpen, IconButton, type MenuEntry } from './components/ui'
 import { compareListings, keepListed, subPath } from './listing'
 import { logStore } from './logStore'
 import { joinLocal, revealLabel, sep, trashName } from './platform'
@@ -155,10 +155,20 @@ export function App() {
     setRemote(null)
     try {
       applyConnect(await run())
+      return true
     } catch {
-      // Already in the message log.
+      return false // Already in the message log.
     }
   }, [applyConnect])
+
+  // The connection is gone (disconnected here or by the server): nothing of it may still arrive or stay in step.
+  useEffect(() => {
+    if (conn.state !== 'disconnected') return
+    remoteSeq.current++
+    setRemoteLoading(false)
+    setRemoteSel(new Set())
+    setSyncBase(null)
+  }, [conn.state])
 
   // Refresh panes when transfers land in the visible folder.
   useEffect(() => {
@@ -202,7 +212,8 @@ export function App() {
     api.upload(paths, remoteDir).catch(fail)
   }
   const download = (entries: FileEntry[], remoteDir = remote?.path, localDir = local?.path) => {
-    if (!connected || !remoteDir || !localDir) return
+    if (!connected || !remoteDir) return
+    if (!localDir) return addLog('error', 'Open a drive or folder on the left first.')
     api.download(entries, remoteDir, localDir).catch(fail)
   }
 
@@ -296,10 +307,24 @@ export function App() {
     else if (connected && local && remote) setSyncBase({ local: local.path, remote: remote.path })
   }
 
+  const changeSettings = (change: (s: AppSettings) => Partial<AppSettings>) => {
+    if (!settings) return
+    const next = { ...settings, ...change(settings) }
+    setSettings(next)
+    api.saveSettings(next).catch(fail)
+  }
+
+  const openSites = () => {
+    setDialog('sites')
+    void api.getSites().then(setSites).catch(fail)
+  }
+
   const runMenu = useRef<(a: MenuAction) => void>(() => undefined)
   runMenu.current = (action: MenuAction) => {
+    if (dialogOpen()) return
     switch (action) {
-      case 'siteManager': return setDialog('sites')
+      // The keyring may have been locked before: ask again whether passwords can be saved.
+      case 'siteManager': return openSites()
       case 'settings': return setDialog('settings')
       case 'about': return setDialog('about')
       case 'importSites': return void api.importSites().then((s) => s && setSites(s)).catch(fail)
@@ -312,12 +337,7 @@ export function App() {
       case 'stopAll': return void api.stopAll()
       case 'clearFinished': return void api.clearFinished()
       case 'toggleHidden':
-        if (settings) {
-          const next = { ...settings, showHiddenFiles: !settings.showHiddenFiles }
-          setSettings(next)
-          void api.saveSettings(next)
-        }
-        return
+        return changeSettings((s) => ({ showHiddenFiles: !s.showHiddenFiles }))
       case 'toggleCompare': return setCompare((c) => !c)
       case 'toggleSync': return toggleSync()
       case 'toggleLog': return dock.toggleLog()
@@ -355,7 +375,7 @@ export function App() {
   const localMenu = (entries: FileEntry[]): MenuEntry[] => [
     { label: 'Upload', icon: Upload, disabled: !connected || !entries.length, onClick: () => local && upload(entries.map((e) => joinLocal(local.path, e.name))) },
     { label: 'Open', icon: FolderOpen, disabled: !entries.length, onClick: () => local && api.localOpen(local.path, entries.map((e) => e.name)).catch(fail) },
-    { label: revealLabel, icon: HardDrive, onClick: () => local && api.localReveal(local.path, entries.map((e) => e.name)) },
+    { label: revealLabel, icon: HardDrive, onClick: () => local && api.localReveal(local.path, entries.map((e) => e.name)).catch(fail) },
     'separator',
     { label: 'Create Directory…', icon: FolderPlus, disabled: local?.path === '', onClick: () => void mkdir('local') },
     { label: 'Rename…', icon: Pencil, disabled: entries.length !== 1, onClick: () => void rename('local', entries[0]) },
@@ -416,8 +436,12 @@ export function App() {
       <Sidebar
         sites={sites.sites}
         connection={conn}
+        collapsed={settings?.sidebarCollapsed ?? false}
+        onCollapse={(sidebarCollapsed) => changeSettings(() => ({ sidebarCollapsed }))}
+        theme={settings?.theme ?? 'system'}
+        onTheme={(theme) => changeSettings(() => ({ theme }))}
         onConnect={(id) => void connect(() => api.connect(id))}
-        onManage={() => setDialog('sites')}
+        onManage={openSites}
         onSettings={() => setDialog('settings')}
       />
 
@@ -428,9 +452,9 @@ export function App() {
           transferring={queue.items.some((i) => i.status === 'transferring')}
           compare={compare}
           syncing={!!syncBase}
-          showHidden={settings?.showHiddenFiles ?? false}
+          showHidden={settings?.showHiddenFiles ?? true}
           terminalActive={dock.terminalActive}
-          onQuickConnect={(address, password) => void connect(() => api.quickConnect(address, '', password, ''))}
+          onQuickConnect={(address, password) => connect(() => api.quickConnect(address, '', password, ''))}
           onAction={(a) => runMenu.current(a)}
         />
 
@@ -478,7 +502,7 @@ export function App() {
           showOwner
           placeholder={
             connected && remote ? undefined : (
-              <NotConnected connection={conn} hasSites={sites.sites.length > 0} onAddSite={() => setDialog('sites')} />
+              <NotConnected connection={conn} hasSites={sites.sites.length > 0} onAddSite={openSites} />
             )
           }
         />
@@ -540,7 +564,7 @@ export function App() {
           onSave={(s) => {
             if (s.showDirectoryComparison !== settings.showDirectoryComparison) setCompare(s.showDirectoryComparison)
             setSettings(s)
-            void api.saveSettings(s)
+            api.saveSettings(s).catch(fail)
             setDialog(null)
           }}
         />

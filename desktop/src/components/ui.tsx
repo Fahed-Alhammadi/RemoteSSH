@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import { X } from 'lucide-react'
 
@@ -34,10 +35,14 @@ const focusable = 'button:not([disabled]), input:not([disabled]), select:not([di
 interface Layer {
   el: RefObject<HTMLElement | null>
   escape: () => void
+  modal: boolean
 }
 
 /** Open modals and menus, topmost last. Only the topmost one gets Escape and keeps Tab focus inside. */
 const layers: Layer[] = []
+
+/** Whether a dialog is open: menu actions and shortcuts then wait, so they cannot replace it and lose its edits. */
+export const dialogOpen = () => layers.some((l) => l.modal)
 
 function onLayerKey(e: KeyboardEvent) {
   const top = layers.at(-1)
@@ -64,7 +69,7 @@ function onLayerKey(e: KeyboardEvent) {
  * Registers a modal layer: Escape calls `onEscape`, Tab stays inside, and focus returns to where it was on close
  * (unless something else, such as the next dialog, has taken it). Returns a function that restores focus early.
  */
-function useLayer(el: RefObject<HTMLElement | null>, onEscape: (() => void) | undefined) {
+function useLayer(el: RefObject<HTMLElement | null>, onEscape: (() => void) | undefined, modal: boolean) {
   const escape = useRef(onEscape)
   escape.current = onEscape
   // Read during render, before autoFocus moves focus into the layer.
@@ -75,7 +80,7 @@ function useLayer(el: RefObject<HTMLElement | null>, onEscape: (() => void) | un
     if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
   }, [previous])
   useEffect(() => {
-    const layer: Layer = { el, escape: () => escape.current?.() }
+    const layer: Layer = { el, escape: () => escape.current?.(), modal }
     layers.push(layer)
     if (layers.length === 1) window.addEventListener('keydown', onLayerKey, true)
     const own = el.current
@@ -88,7 +93,7 @@ function useLayer(el: RefObject<HTMLElement | null>, onEscape: (() => void) | un
       const now = document.activeElement
       if (!now || now === document.body || own?.contains(now)) restore()
     }
-  }, [el, restore])
+  }, [el, restore, modal])
   return restore
 }
 
@@ -104,7 +109,7 @@ export function Modal(props: {
 }) {
   const { title, icon: Icon, onClose, closeOnBackdrop = true, children, footer, width } = props
   const ref = useRef<HTMLDivElement>(null)
-  useLayer(ref, onClose)
+  useLayer(ref, onClose, true)
   return (
     <div className="modal-backdrop" onMouseDown={(e) => closeOnBackdrop && e.target === e.currentTarget && onClose?.()}>
       <div className="modal" ref={ref} tabIndex={-1} style={{ width }} role="dialog" aria-modal="true" aria-label={title}>
@@ -138,7 +143,7 @@ export function ContextMenu(props: { x: number; y: number; items: MenuEntry[]; o
   const [pos, setPos] = useState({ x: props.x, y: props.y })
   const onClose = useRef(props.onClose)
   onClose.current = props.onClose
-  const restoreFocus = useLayer(ref, props.onClose)
+  const restoreFocus = useLayer(ref, props.onClose, false)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -168,7 +173,8 @@ export function ContextMenu(props: { x: number; y: number; items: MenuEntry[]; o
     else if (e.key === 'Home') go(0)
     else if (e.key === 'End') go(-1)
   }
-  return (
+  // Outside the panel that opened it, which would clip it.
+  return createPortal(
     <div className="menu-backdrop" onMouseDown={props.onClose} onContextMenu={(e) => (e.preventDefault(), props.onClose())}>
       <div className="context-menu" ref={ref} role="menu" tabIndex={-1} style={{ left: pos.x, top: pos.y, ['--origin' as string]: `${props.x - pos.x}px ${props.y - pos.y}px` }} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
         {props.items.map((item, i) =>
@@ -194,7 +200,8 @@ export function ContextMenu(props: { x: number; y: number; items: MenuEntry[]; o
           ),
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

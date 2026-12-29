@@ -41,6 +41,8 @@ describe('menu shortcuts', () => {
     expect(menuShortcut(key('KeyS', { ctrlKey: false }), 'linux')).toBeNull()
     expect(menuShortcut(key('KeyS', { altKey: true }), 'linux')).toBeNull()
     expect(menuShortcut(key('KeyS'), 'darwin')).toBeNull()
+    // Ctrl+~ belongs to the program in the terminal.
+    expect(menuShortcut(key('Backquote', { shiftKey: true }), 'linux')).toBeNull()
     expect(menuShortcut(key('Backquote'), 'darwin')).toBe('toggleTerminal')
   })
 })

@@ -18,6 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { api } from '../api'
 import type { LogKind, LogLine, TransferItem } from '../shared/types'
 import { formatSize } from '../shared/util'
 import { useLog } from '../logStore'
@@ -74,6 +75,8 @@ export function LogView({ lines }: { lines: LogLine[] }) {
 }
 
 type Filter = 'queued' | 'failed' | 'finished'
+const isMac = api.platform === 'darwin'
+
 export type DockPanel = 'activity' | 'transfers' | 'terminal'
 
 const emptyText: Record<Filter, string> = {
@@ -138,6 +141,11 @@ export function Dock(props: {
   }, [log])
   const { panel, open, terminal } = props
   const show = (p: DockPanel) => {
+    // A tab picked while the dock is closing keeps it open.
+    if (open) {
+      stopSpring()
+      setLive(null)
+    }
     props.onPanel(p)
     props.onOpen(true)
   }
@@ -150,7 +158,7 @@ export function Dock(props: {
   const shown = live ?? props.height
   const shownRef = useRef(shown)
   shownRef.current = shown
-  const BAR = 41 // the tab bar and the top border: the dock's collapsed height
+  const BAR = 42 // the tab bar and the borders: the dock's collapsed height
   const MIN = 140
   const maxHeight = () => Math.max(MIN, window.innerHeight - 240)
   const clampHeight = (h: number) => Math.max(MIN, Math.min(maxHeight(), h))
@@ -348,8 +356,10 @@ function TransferList(props: {
             aria-selected={selected.has(item.id)}
             className={`queue-row${selected.has(item.id) ? ' selected' : ''}`}
             onMouseDown={(e) => {
-              if (e.button === 2 && selected.has(item.id)) return
-              const next = new Set(e.ctrlKey || e.metaKey ? selected : [])
+              // On macOS, Control-click is a right click.
+              const contextClick = e.button === 2 || (isMac && e.ctrlKey)
+              if (contextClick && selected.has(item.id)) return
+              const next = new Set(!contextClick && (e.ctrlKey || e.metaKey) ? selected : [])
               if (next.has(item.id)) next.delete(item.id)
               else next.add(item.id)
               setSelected(next)

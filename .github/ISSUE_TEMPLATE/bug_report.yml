@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version of RemoteSSH
       description: Shown under *About RemoteSSH* (in the RemoteSSH menu on a Mac, the Help menu on Windows and Linux).
-      placeholder: "3.0.3"
+      placeholder: "3.1.0"
     validations:
       required: true
   - type: textarea

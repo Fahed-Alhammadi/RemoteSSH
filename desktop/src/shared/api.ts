@@ -95,6 +95,8 @@ export interface RemoteSSHApi {
   onLog(cb: (lines: LogLine[]) => void): () => void
   onQueue(cb: (update: QueueUpdate) => void): () => void
   onPrompt(cb: (prompt: PromptEnvelope) => void): () => void
+  /** The question `id` no longer matters (its connect was cancelled). */
+  onPromptDismiss(cb: (id: number) => void): () => void
   onConnection(cb: (info: ConnectionInfo) => void): () => void
   onMenu(cb: (action: MenuAction) => void): () => void
   onSitesChanged(cb: (state: SitesState) => void): () => void
@@ -107,6 +109,7 @@ export const Events = {
   log: 'event:log',
   queue: 'event:queue',
   prompt: 'event:prompt',
+  promptDismiss: 'event:prompt-dismiss',
   connection: 'event:connection',
   menu: 'event:menu',
   sites: 'event:sites',

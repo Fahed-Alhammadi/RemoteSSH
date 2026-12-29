@@ -261,7 +261,7 @@ export function FilePane(props: {
     <section className={`pane pane-${props.side}`} aria-label={`${props.title} files`}>
       <div className="pane-head">
         <span className="pane-title">
-          <props.icon size={15} />
+          <span className={`squircle sm squircle-${props.side}`} aria-hidden><props.icon size={13} strokeWidth={2} /></span>
           {props.title}
         </span>
         <IconButton icon={CornerLeftUp} label="Parent directory" onClick={props.onUp} disabled={!props.canGoUp || !!props.placeholder} />
@@ -310,10 +310,10 @@ export function FilePane(props: {
             role="rowgroup"
             tabIndex={0}
             onKeyDown={onKeyDown}
-            onMouseDown={(e) => e.target === e.currentTarget && onSelection(new Set())}
+            onMouseDown={(e) => !(e.target as Element).closest('.row') && onSelection(new Set())}
             onContextMenu={(e) => {
               e.preventDefault()
-              if (e.target === e.currentTarget) onSelection(new Set())
+              if (!(e.target as Element).closest('.row')) onSelection(new Set())
               setMenu({ x: e.clientX, y: e.clientY })
             }}
           >

@@ -33,7 +33,12 @@ Open the Site Manager (the button in the Sites sidebar, or *File → Site Manage
 - **Default folders** on your computer and on the server, so a connect opens where you work.
 - **Folders** in the sidebar, to keep many sites in order.
 
-Saved sites are listed in the sidebar. One click connects. Passwords go into the system keychain, never into a file.
+Saved sites are listed in the sidebar. One click connects. The colour of a site tells its protocol: green is SFTP, blue is
+FTP with TLS (when the server offers it), orange is plain FTP without encryption. Search above the list finds a site by name, server, user or folder. The
+« button shrinks the sidebar to initials, for more room for your files; the switch below the list changes between system,
+light and dark.
+
+Passwords go into the system keychain, never into a file.
 
 ## Move files
 
@@ -44,7 +49,8 @@ Saved sites are listed in the sidebar. One click connects. Passwords go into the
 - **Synchronized browsing** opens the same folder on the other side when you open one.
 - Each pane has sortable columns, a filter, file-type icons and a switch for hidden files.
 - Create folders, rename, delete (also whole folders; on your computer, files go to the Trash or Recycle Bin) and change permissions from the right-click menu. Changing
-  permissions on a folder can include everything inside it.
+  permissions on a folder can include everything inside it. Four digits, such as `2755`, also set the setuid, setgid or
+  sticky bit; files inside a folder keep their own.
 
 ## The transfer queue
 
@@ -77,7 +83,7 @@ looking at.
 ## Edit a file on the server
 
 Right-click a file on the server and choose *View / Edit*. RemoteSSH downloads it and opens it in your usual editor.
-When you save it there, RemoteSSH uploads it again. Scripts and programs are shown in their folder instead of being
+The download shows in *Transfers*, where you can stop it. When you save the file, RemoteSSH uploads it again. Scripts and programs are shown in their folder instead of being
 opened.
 
 ## Settings

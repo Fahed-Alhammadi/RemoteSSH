@@ -84,7 +84,7 @@ no account and no analytics.
 - Directory comparison marks files that are newer, only on one side, or a different size.
 - Synchronized browsing opens the same folder on both sides.
 - Drag between the panes, or from your file manager to upload.
-- Saved sites in a sidebar, in folders. One click connects.
+- Saved sites in a sidebar, in folders, with a search. One click connects.
 
 ### Let the queue move it
 

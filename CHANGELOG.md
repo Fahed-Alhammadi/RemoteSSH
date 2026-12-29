@@ -3,6 +3,36 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## 3.1.0 (2026-12-29)
+
+**A new look, and a long list of fixes.**
+
+- **New design** in light and dark: floating panels on a soft coloured background, rounder controls, and a coloured badge
+  for every site (green for SFTP, blue for FTP with TLS, orange for plain FTP).
+- **Sites sidebar:** search your sites by name, server, user or folder. Collapse the sidebar to a strip of initials to give
+  the files more room; it stays that way after a restart. The switch for system, light or dark is at the bottom.
+- On Linux the design is drawn without soft shadows and blur, so that it stays quick without a graphics card.
+
+- **Terminal:** *Open Terminal Here* could type into the shell of another server when two sites have the same user and
+  host but different ports. It now opens a new shell for the other site.
+- **Quickconnect:** `ftpes://` (TLS required) and `ftp://` (TLS if available) to the same server are now two separate
+  connections. Before, waiting transfers of one could switch to the setting of the other.
+- **Connecting:** when you disconnect or choose another site, open questions of the old connection (password, host key,
+  certificate) go away instead of waiting in front of the new ones.
+- **Shortcuts:** keyboard shortcuts and menu actions no longer replace an open dialog and lose what you typed in it.
+- **Site Manager:** typing in the password field and erasing it again keeps the saved password; a *Remove* button deletes
+  it. Folders such as `Work/Prod` can be typed. Ports above 65535 are not accepted. If saving fails, the window says why.
+- **Quickconnect:** the password is cleared from the window once you are connected.
+- **View / Edit:** the download runs in the transfer queue with progress and can be stopped, and you can keep browsing
+  meanwhile. An editor that replaces the file slowly no longer ends the upload of your changes.
+- **FTP:** with a server that cannot resume, an interrupted transfer starts again instead of failing at every retry.
+- **Permissions:** the setuid, setgid and sticky bits are shown and kept. Changing a folder with everything in it leaves
+  these bits of the files inside alone.
+- **Terminal:** a shell started while the panel was opening no longer stays one line high.
+- **Linux:** a keyring that was not ready yet when RemoteSSH started is found once it is, so passwords can be saved.
+- Smaller fixes: the folder you drop on is always highlighted; *Copy URL* is right for IPv6 addresses, `ftpes://` and user
+  names with special characters; more errors appear in the activity log.
+
 ## 3.0.3 (2026-12-27)
 
 **Paste in the terminal now works on Linux and no longer asks for permission on Windows. The library that stores
