@@ -3,7 +3,7 @@ import { Monitor, Moon, Settings, Sun } from 'lucide-react'
 import type { AppSettings, OverwriteAction, ThemeMode } from '../shared/types'
 import { Modal } from './ui'
 
-const themes: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
+export const themes: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
   { id: 'system', label: 'System', icon: Monitor },
   { id: 'light', label: 'Light', icon: Sun },
   { id: 'dark', label: 'Dark', icon: Moon },

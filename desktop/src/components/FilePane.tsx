@@ -261,7 +261,7 @@ export function FilePane(props: {
     <section className={`pane pane-${props.side}`} aria-label={`${props.title} files`}>
       <div className="pane-head">
         <span className="pane-title">
-          <props.icon size={15} />
+          <span className={`squircle sm squircle-${props.side}`} aria-hidden><props.icon size={13} strokeWidth={2} /></span>
           {props.title}
         </span>
         <IconButton icon={CornerLeftUp} label="Parent directory" onClick={props.onUp} disabled={!props.canGoUp || !!props.placeholder} />

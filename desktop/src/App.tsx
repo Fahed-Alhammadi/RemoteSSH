@@ -307,6 +307,13 @@ export function App() {
     else if (connected && local && remote) setSyncBase({ local: local.path, remote: remote.path })
   }
 
+  const changeSettings = (change: (s: AppSettings) => Partial<AppSettings>) => {
+    if (!settings) return
+    const next = { ...settings, ...change(settings) }
+    setSettings(next)
+    api.saveSettings(next).catch(fail)
+  }
+
   const openSites = () => {
     setDialog('sites')
     void api.getSites().then(setSites).catch(fail)
@@ -330,12 +337,7 @@ export function App() {
       case 'stopAll': return void api.stopAll()
       case 'clearFinished': return void api.clearFinished()
       case 'toggleHidden':
-        if (settings) {
-          const next = { ...settings, showHiddenFiles: !settings.showHiddenFiles }
-          setSettings(next)
-          api.saveSettings(next).catch(fail)
-        }
-        return
+        return changeSettings((s) => ({ showHiddenFiles: !s.showHiddenFiles }))
       case 'toggleCompare': return setCompare((c) => !c)
       case 'toggleSync': return toggleSync()
       case 'toggleLog': return dock.toggleLog()
@@ -434,6 +436,10 @@ export function App() {
       <Sidebar
         sites={sites.sites}
         connection={conn}
+        collapsed={settings?.sidebarCollapsed ?? false}
+        onCollapse={(sidebarCollapsed) => changeSettings(() => ({ sidebarCollapsed }))}
+        theme={settings?.theme ?? 'system'}
+        onTheme={(theme) => changeSettings(() => ({ theme }))}
         onConnect={(id) => void connect(() => api.connect(id))}
         onManage={openSites}
         onSettings={() => setDialog('settings')}

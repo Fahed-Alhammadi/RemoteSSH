@@ -33,7 +33,12 @@ Open the Site Manager (the button in the Sites sidebar, or *File → Site Manage
 - **Default folders** on your computer and on the server, so a connect opens where you work.
 - **Folders** in the sidebar, to keep many sites in order.
 
-Saved sites are listed in the sidebar. One click connects. Passwords go into the system keychain, never into a file.
+Saved sites are listed in the sidebar. One click connects. The colour of a site tells its protocol: green is SFTP, blue is
+FTP with TLS (when the server offers it), orange is plain FTP without encryption. Search above the list finds a site by name, server, user or folder. The
+« button shrinks the sidebar to initials, for more room for your files; the switch below the list changes between system,
+light and dark.
+
+Passwords go into the system keychain, never into a file.
 
 ## Move files
 

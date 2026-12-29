@@ -158,7 +158,7 @@ export function Dock(props: {
   const shown = live ?? props.height
   const shownRef = useRef(shown)
   shownRef.current = shown
-  const BAR = 41 // the tab bar and the top border: the dock's collapsed height
+  const BAR = 42 // the tab bar and the borders: the dock's collapsed height
   const MIN = 140
   const maxHeight = () => Math.max(MIN, window.innerHeight - 240)
   const clampHeight = (h: number) => Math.max(MIN, Math.min(maxHeight(), h))

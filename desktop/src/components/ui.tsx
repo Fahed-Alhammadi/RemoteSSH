@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
 import { X } from 'lucide-react'
 
@@ -172,7 +173,8 @@ export function ContextMenu(props: { x: number; y: number; items: MenuEntry[]; o
     else if (e.key === 'Home') go(0)
     else if (e.key === 'End') go(-1)
   }
-  return (
+  // Outside the panel that opened it, which would clip it.
+  return createPortal(
     <div className="menu-backdrop" onMouseDown={props.onClose} onContextMenu={(e) => (e.preventDefault(), props.onClose())}>
       <div className="context-menu" ref={ref} role="menu" tabIndex={-1} style={{ left: pos.x, top: pos.y, ['--origin' as string]: `${props.x - pos.x}px ${props.y - pos.y}px` }} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
         {props.items.map((item, i) =>
@@ -198,7 +200,8 @@ export function ContextMenu(props: { x: number; y: number; items: MenuEntry[]; o
           ),
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

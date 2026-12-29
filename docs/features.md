@@ -15,13 +15,13 @@ it; [How RemoteSSH keeps you safe](guides/security.md) has the security details.
 | Area | What you get |
 | --- | --- |
 | **Protocols** | SFTP with a password, keyboard-interactive login or a key (OpenSSH, or PuTTY `.ppk` v2 and v3). FTP, FTP with explicit TLS (FTPES) and implicit TLS (FTPS). |
-| **Connect** | Type an address such as `sftp://user@host:port/path` and press Connect, or save servers in the Site Manager with folders, logon types (normal, anonymous, ask for password, key file) and default folders. Saved sites are listed in a sidebar; one click connects. |
+| **Connect** | Type an address such as `sftp://user@host:port/path` and press Connect, or save servers in the Site Manager with folders, logon types (normal, anonymous, ask for password, key file) and default folders. Saved sites are listed in a sidebar with a search; one click connects. |
 | **Browse** | Sortable columns, a filter, file-type icons, hidden files, directory comparison, synchronized browsing, and drag and drop between the panes and from your file manager. |
 | **Files** | Create, rename, delete (recursively) and change permissions (also recursively). *View / Edit* opens a remote file in your editor and uploads it again when you save. *Copy URL* copies a file's address. |
 | **Transfer queue** | Parallel transfers, queued, failed and done tabs, automatic retries for dropped connections, resume, a choice of what to do when a file already exists, and speed limits. Unfinished transfers are kept across restarts, ready to retry. |
 | **SSH terminal** | For SFTP sites, the Terminal tab opens a shell on its own connection, in the folder you are viewing. *Open Terminal Here* on a remote folder; drag a file in to type its path. Copy and paste with ⌘C / ⌘V on a Mac, Ctrl+Shift+C / Ctrl+Shift+V on Windows and Linux. |
 | **Workspace** | The activity log, the transfer queue and the terminal share one resizable panel below the panes. Drag its top edge to resize it or flick it down to collapse it; the terminal can be maximized. |
-| **Appearance** | Light, dark, or follow the system. Follows the system's reduce motion, reduce transparency and increase contrast settings. |
+| **Appearance** | Light, dark, or follow the system, with a switch in the sidebar. The sidebar shrinks to initials. Follows the system's reduce motion, reduce transparency and increase contrast settings. |
 | **Import and export** | *File → Export Sites…* writes a `.remotessh` file that *File → Import from RemoteSSH…* reads on any system. Passwords are included only if you choose. |
 | **Updates** | Checks once a day, downloads in the background, installs on restart. Signed with Ed25519. A switch in Settings turns it off. |
 | **About** | Links to help, feedback, the website, the source and the release notes of the installed version; the MIT license and the licenses of every library, readable offline. |

@@ -36,9 +36,10 @@ const logonLabels: Record<LogonType, string> = {
   keyFile: 'Key file',
 }
 
-export function siteIcon(site: Site): { icon: LucideIcon; color: string } {
-  if (site.serverProtocol === 'sftp') return { icon: Lock, color: 'var(--c-green)' }
-  return site.encryption === 'plain' ? { icon: Server, color: 'var(--c-orange)' } : { icon: Server, color: 'var(--c-blue)' }
+/** The site's badge: green for SFTP, blue for FTP with TLS, orange for plain FTP. */
+export function siteBadge(site: Site): { icon: LucideIcon; tone: string } {
+  if (site.serverProtocol === 'sftp') return { icon: Lock, tone: 'squircle-sftp' }
+  return { icon: Server, tone: site.encryption === 'plain' ? 'squircle-ftp' : 'squircle-ftps' }
 }
 
 /** "Work/Prod" from "/Work//Prod/". */
@@ -177,13 +178,13 @@ export function SiteManager(props: {
               <div key={folder} role="group">
                 {folder && <div className="tree-folder"><FolderOpen size={14} /> {folder}</div>}
                 {list.map((s) => {
-                  const { icon: Icon, color } = siteIcon(s)
+                  const { icon: Icon, tone } = siteBadge(s)
                   return (
                     <div key={s.id} id={`site-${s.id}`} role="treeitem" aria-selected={s.id === selectedID}
                       className={`tree-site${s.id === selectedID ? ' selected' : ''}${folder ? ' nested' : ''}`}
                       onClick={() => setSelectedID(s.id)}
                       onDoubleClick={async () => s.host && (await save()) && props.onConnect(s.id)}>
-                      <Icon size={15} color={color} />
+                      <span className={`squircle sm ${tone}`} aria-hidden><Icon size={12} strokeWidth={2} /></span>
                       <span>{s.name || 'Unnamed site'}</span>
                     </div>
                   )

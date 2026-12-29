@@ -59,6 +59,8 @@ export interface AppSettings {
   showDirectoryComparison: boolean
   checkForUpdates: boolean
   theme: ThemeMode
+  /** The sites sidebar is shrunk to a strip of initials. */
+  sidebarCollapsed: boolean
 }
 
 export const defaultSettings: AppSettings = {
@@ -74,6 +76,7 @@ export const defaultSettings: AppSettings = {
   showDirectoryComparison: true,
   checkForUpdates: true,
   theme: 'system',
+  sidebarCollapsed: false,
 }
 
 export type TransferDirection = 'download' | 'upload'
