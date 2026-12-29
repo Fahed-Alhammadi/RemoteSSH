@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RemoteSSH: free SFTP, FTP and FTPS client for macOS, Windows and Linux</title>
   <meta name="description" content="RemoteSSH is a free, open-source file transfer client with two panes, a transfer queue, a site manager and an SSH terminal. SFTP, FTP and FTPS on macOS, Windows and Linux.">
-  <meta name="theme-color" content="#F3F6FC" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0B1020" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#EAF1FC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#090E1C" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="website">
   <meta property="og:title" content="RemoteSSH">
   <meta property="og:description" content="Free, open-source SFTP, FTP and FTPS client for macOS, Windows and Linux.">
@@ -21,7 +21,7 @@
   <link rel="apple-touch-icon" href="images/icon-256.png">
   <link rel="preload" href="fonts/plex-sans-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -76,14 +76,14 @@
           </div>
         </div>
 
-        <figure class="window hero-shot">
+        <figure class="window hero-shot panel">
           <picture>
             <source srcset="images/app-dark-1280.webp 1280w, images/app-dark-1920.webp 1920w, images/app-dark.webp 2560w" sizes="(min-width: 1192px) 1158px, calc(100vw - 34px)" media="(prefers-color-scheme: dark)">
             <img src="images/app-light.webp" srcset="images/app-light-1280.webp 1280w, images/app-light-1920.webp 1920w, images/app-light.webp 2560w" sizes="(min-width: 1192px) 1158px, calc(100vw - 34px)" width="2560" height="1600" fetchpriority="high" alt="RemoteSSH connected to a server over SFTP: saved sites in the sidebar, the local project folder and the remote public_html folder side by side with changed files marked, and the activity log in the panel below.">
           </picture>
         </figure>
 
-        <ul class="facts" aria-label="At a glance">
+        <ul class="facts panel" aria-label="At a glance">
           <li><svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span><b>Free and open source</b>MIT licensed, on GitHub</span></li>
           <li><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><span><b>No account, no tracking</b>Only your servers, and GitHub for updates</span></li>
           <li><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span><b>Signed and notarized</b>The Mac app, by Apple</span></li>
@@ -92,40 +92,40 @@
       </div>
     </section>
 
-    <section class="features band" id="features" aria-labelledby="features-title">
+    <section class="features" id="features" aria-labelledby="features-title">
       <div class="wrap">
         <div class="section-head">
           <h2 id="features-title">Everything in one window</h2>
           <p>Browse, compare, transfer and edit without switching apps. One small Tauri app with a Rust core runs on macOS, Windows and Linux, with the same features on each, and follows your system's light or dark mode.</p>
         </div>
         <ul class="feature-grid">
-          <li>
-            <svg class="icon" aria-hidden="true"><use href="#i-panes"/></svg>
+          <li class="panel">
+            <span class="tile g-indigo"><svg class="icon" aria-hidden="true"><use href="#i-panes"/></svg></span>
             <h3>Both sides at once</h3>
             <p>Local and remote folders side by side, with sortable columns, a filter, hidden files and drag and drop between them.</p>
           </li>
-          <li>
-            <svg class="icon" aria-hidden="true"><use href="#i-compare"/></svg>
+          <li class="panel">
+            <span class="tile g-teal"><svg class="icon" aria-hidden="true"><use href="#i-compare"/></svg></span>
             <h3>See what changed</h3>
             <p>Directory comparison marks files that are newer, missing or different. Synchronized browsing follows you into the same folder on both sides.</p>
           </li>
-          <li>
-            <svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg>
+          <li class="panel">
+            <span class="tile g-blue"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg></span>
             <h3>A queue that keeps going</h3>
             <p>Parallel transfers, automatic retries, resume and speed limits. The queue survives restarts, and you decide what happens when a file exists.</p>
           </li>
-          <li>
-            <svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>
+          <li class="panel">
+            <span class="tile g-orange"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></span>
             <h3>Edit in place</h3>
             <p>Open a remote file in your own editor and keep browsing meanwhile. RemoteSSH offers to upload it again when you save.</p>
           </li>
-          <li>
-            <svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>
+          <li class="panel">
+            <span class="tile g-ink"><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg></span>
             <h3>SSH terminal</h3>
             <p>Open a shell on the server, in the folder you're looking at, from the panel below the panes.</p>
           </li>
-          <li>
-            <svg class="icon" aria-hidden="true"><use href="#i-sites"/></svg>
+          <li class="panel">
+            <span class="tile g-green"><svg class="icon" aria-hidden="true"><use href="#i-sites"/></svg></span>
             <h3>Your sites, one click away</h3>
             <p>Keep servers in folders, find them with the search, and shrink the sidebar to initials when files need the room. Export them all as one <code>.remotessh</code> file.</p>
           </li>
@@ -134,7 +134,7 @@
     </section>
 
     <section class="spotlight" aria-labelledby="transfer-title">
-      <div class="wrap split">
+      <div class="wrap"><div class="panel split">
         <div class="split-intro">
           <h2 id="transfer-title">Drag it over, and it's on the server</h2>
           <p>Drop files between the panes or from your file manager. RemoteSSH queues them, shows progress, retries if the connection drops and resumes where it stopped.</p>
@@ -171,11 +171,11 @@
             </ul>
           </div>
         </div>
-      </div>
+      </div></div>
     </section>
 
-    <section class="spotlight band" id="terminal" aria-labelledby="terminal-title">
-      <div class="wrap split reverse">
+    <section class="spotlight" id="terminal" aria-labelledby="terminal-title">
+      <div class="wrap"><div class="panel split reverse runs-out">
         <figure class="window">
           <picture>
             <source srcset="images/terminal-dark-1280.webp 1280w, images/terminal-dark-1920.webp 1920w, images/terminal-dark.webp 2560w" sizes="(min-width: 1192px) 640px, (min-width: 861px) calc(55.4vw - 21px), calc(100vw - 34px)" media="(prefers-color-scheme: dark)">
@@ -191,11 +191,12 @@
             <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Toggle it with <kbd>Ctrl</kbd>&thinsp;+&thinsp;<kbd>`</kbd> on every platform</span></li>
           </ul>
         </div>
-      </div>
+      </div></div>
     </section>
 
     <section class="spotlight" id="security" aria-labelledby="security-title">
-      <div class="wrap split">
+      <div class="wrap">
+      <div class="panel split asks">
         <div class="split-intro">
           <h2 id="security-title">It asks before it trusts a server</h2>
           <p>Your password is only sent once RemoteSSH knows who it's talking to.</p>
@@ -215,7 +216,7 @@
         </figure>
       </div>
 
-      <div class="wrap protocols">
+      <div class="panel protocols">
         <h3>Supported protocols</h3>
         <div class="table-scroll">
           <table>
@@ -231,16 +232,17 @@
           </table>
         </div>
       </div>
+      </div>
     </section>
 
-    <section class="download band" id="download" aria-labelledby="download-title">
+    <section class="download" id="download" aria-labelledby="download-title">
       <div class="wrap">
         <div class="section-head">
           <h2 id="download-title">Download RemoteSSH</h2>
           <p id="download-lede">Free for every platform. Every release includes all of them, and the apps update themselves.</p>
         </div>
         <div class="platforms" role="list">
-          <article class="platform" data-os="mac" role="listitem">
+          <article class="platform panel" data-os="mac" role="listitem">
             <header>
               <h3>macOS</h3>
               <span class="yours">Your system</span>
@@ -249,7 +251,7 @@
             <a class="button primary block" data-asset="_universal\.dmg$" href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download for Mac</span></a>
             <p class="note">Open the disk image and drag RemoteSSH into Applications. Signed and notarized, so it opens without a warning.</p>
           </article>
-          <article class="platform" data-os="windows" role="listitem">
+          <article class="platform panel" data-os="windows" role="listitem">
             <header>
               <h3>Windows</h3>
               <span class="yours">Your system</span>
@@ -261,7 +263,7 @@
             </ul>
             <p class="note">Installs for your user and updates itself. The app isn't code-signed, so Windows shows “Unknown publisher” and SmartScreen may warn the first time: choose More info, then Run anyway. Coming from 1.x? Export your sites, uninstall 1.x, then install this.</p>
           </article>
-          <article class="platform" data-os="linux" role="listitem">
+          <article class="platform panel" data-os="linux" role="listitem">
             <header>
               <h3>Linux</h3>
               <span class="yours">Your system</span>
@@ -276,19 +278,24 @@
             <p class="note">Both update themselves; the .deb asks for your password to install an update. Coming from 1.x? Export your sites, uninstall 1.x, then install this.</p>
           </article>
         </div>
-        <figure class="updates-shot">
+        <div class="updates panel">
+          <div>
+            <h3>It keeps itself up to date</h3>
+            <p>RemoteSSH checks once a day, downloads a new version in the background and installs it when you restart, or only looks when you ask.</p>
+            <p class="older">Release notes and older versions are on <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases">GitHub releases</a>.</p>
+          </div>
+          <figure class="updates-shot">
           <picture>
             <source srcset="images/updates-dark.png" media="(prefers-color-scheme: dark)">
             <img src="images/updates-light.png" width="520" height="736" loading="lazy" alt="RemoteSSH's Settings on a Mac: transfers, connection and appearance, and under Updates the switch for checking for updates automatically.">
           </picture>
-          <figcaption>Updates on a Mac: RemoteSSH checks once a day, downloads a new version in the background and installs it when you restart, or only looks when you ask.</figcaption>
-        </figure>
-        <p class="older">Release notes and older versions are on <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases">GitHub releases</a>.</p>
+          </figure>
+        </div>
       </div>
     </section>
 
     <section class="source" aria-labelledby="source-title">
-      <div class="wrap split">
+      <div class="wrap"><div class="panel split">
         <div class="split-intro">
           <h2 id="source-title">Open source, MIT licensed</h2>
           <p>One Tauri app (Rust and React) for macOS, Windows and Linux. Bug reports and pull requests are welcome.</p>
@@ -302,12 +309,12 @@
 cd desktop
 npm ci
 npm run tauri build</code></pre>
-      </div>
+      </div></div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="wrap footer-grid">
+    <div class="wrap"><div class="panel footer-grid">
       <div class="footer-brand">
         <a class="brand" href="#top"><img src="images/favicon-64.png" alt="" width="24" height="24"><span>RemoteSSH</span></a>
         <p>Free SFTP, FTP and FTPS client for macOS, Windows and Linux.</p>
@@ -334,7 +341,7 @@ npm run tauri build</code></pre>
         <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/blob/main/SUPPORT.md">Getting help</a>
         <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/blob/main/CONTRIBUTING.md">Contributing</a>
       </nav>
-    </div>
+    </div></div>
     <div class="wrap footer-base">
       <p>© 2026 Fahed Alhammadi</p>
     </div>
