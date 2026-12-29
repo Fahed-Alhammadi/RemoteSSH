@@ -8,10 +8,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><img src="https://img.shields.io/github/v/release/Fahed-Alhammadi/RemoteSSH?label=release&color=2F5FD0" alt="Latest release"></a>
+  <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/releases/latest"><img src="https://img.shields.io/github/v/release/Fahed-Alhammadi/RemoteSSH?label=release&color=0064D2" alt="Latest release"></a>
   <a href="https://github.com/Fahed-Alhammadi/RemoteSSH/actions/workflows/desktop.yml"><img src="https://github.com/Fahed-Alhammadi/RemoteSSH/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Build and tests"></a>
   <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-141A23" alt="macOS, Windows and Linux">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2F5FD0" alt="MIT License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0064D2" alt="MIT License"></a>
 </p>
 
 <p align="center">
@@ -50,7 +50,8 @@ no account and no analytics.
   into the system keychain.
 - **Small.** A Rust core in the system's own web view: the Windows installer is about 3.5 MB, the Mac disk image
   about 10 MB.
-- **Free and private.** No account, no analytics, MIT licensed. It contacts only your servers and GitHub.
+- **At home on your system.** Light, dark, or the same as your system, and one app for all three.
+- **Free and private.** No account, no analytics, MIT licensed. It contacts only your servers, and GitHub for updates.
 
 ## Quick start
 
@@ -84,7 +85,8 @@ no account and no analytics.
 - Directory comparison marks files that are newer, only on one side, or a different size.
 - Synchronized browsing opens the same folder on both sides.
 - Drag between the panes, or from your file manager to upload.
-- Saved sites in a sidebar, in folders, with a search. One click connects.
+- Saved sites in a sidebar, in folders, with a search. One click connects. Shrink the sidebar to initials when your files
+  need the room.
 
 ### Let the queue move it
 
@@ -92,7 +94,7 @@ no account and no analytics.
 - A dropped connection is retried by itself, and the file carries on where it stopped.
 - When a file exists, you choose: overwrite, if newer, if the size differs, resume, rename or skip.
 - Speed limits, and unfinished transfers are kept for next time.
-- *View / Edit* opens a server file in your editor and uploads it when you save.
+- *View / Edit* opens a server file in your editor and offers to upload it when you save. You keep browsing meanwhile.
 
 ### A shell where you are
 

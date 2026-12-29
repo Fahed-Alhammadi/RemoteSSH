@@ -1,4 +1,4 @@
-/* RemoteSSH website. Colours follow the app's "Workbench" tokens (desktop/src/styles.css). */
+/* RemoteSSH website. Colours follow the app's "Glass" tokens (desktop/src/styles.css). */
 
 /* IBM Plex, self-hosted latin subsets (SIL OFL 1.1, see fonts/OFL.txt) */
 @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/plex-sans-400.woff2") format("woff2"); }
@@ -16,30 +16,32 @@
 
 
 :root {
-  /* Workbench ramp: the cool grey of the app's own panes */
-  --paper: #F5F7FA;
+  /* The app's canvas, panels and blue */
+  --paper: #F3F6FC;
   --surface: #FFFFFF;
-  --raised: #EEF1F5;
-  --text: #141A23;
-  --text-2: #4B5565;
-  --muted: #5C6675;
-  --line: rgb(20 26 35 / 0.09);
-  --line-strong: rgb(20 26 35 / 0.16);
-  --accent: #2F5FD0;
-  --accent-ink: #2A55BD;
-  --accent-hover: #2A55BD;
+  --raised: #E9EEF8;
+  --text: #0F172A;
+  --text-2: #44516A;
+  --muted: #526074;
+  --line: rgb(15 23 42 / 0.09);
+  --line-strong: rgb(15 23 42 / 0.16);
+  --accent: #0064D2;
+  --accent-ink: #005BBF;
+  --accent-hover: #0057B8;
+  --ring: #0064D2;
   --on-accent: #FFFFFF;
-  --accent-soft: #E8EEFB;
+  --accent-soft: #E1EDFC;
   --ok: #16794A;
   --ok-soft: #E4F3EB;
-  --ink: #12161D;
-  --ink-line: #29313D;
+  --ink: #0A1019;
+  --ink-line: #26304A;
   --on-ink: #E5E8EE;
   --on-ink-muted: #97A1B0;
   --r-sm: 4px;
   --r: 8px;
-  --r-card: 12px;
-  --r-window: 14px;
+  --r-pill: 999px;
+  --r-card: 16px;
+  --r-window: 18px;
   --shadow-window: 0 1px 2px rgb(20 26 35 / 0.05), 0 8px 24px rgb(20 26 35 / 0.06);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --display: "IBM Plex Sans Condensed", "Plex Condensed Fallback", "Plex Condensed Fallback Wide", "IBM Plex Sans", system-ui, sans-serif;
@@ -50,22 +52,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #12161D;
-    --surface: #161B24;
-    --raised: #1C222D;
-    --text: #E5E8EE;
-    --text-2: #B4BCC8;
-    --muted: #97A1B0;
+    --paper: #0B1020;
+    --surface: #111827;
+    --raised: #1A2338;
+    --text: #EEF2FF;
+    --text-2: #B8C2D6;
+    --muted: #94A3B8;
     --line: rgb(229 232 238 / 0.08);
     --line-strong: rgb(229 232 238 / 0.14);
-    --accent: #8AB4FF;
-    --accent-ink: #8AB4FF;
-    --accent-hover: #A3C4FF;
-    --on-accent: #0B1220;
-    --accent-soft: #1C2740;
+    --accent: #0064D2;
+    --accent-ink: #5CB0FF;
+    --accent-hover: #1272E4;
+    --ring: #5CB0FF;
+    --accent-soft: #12294A;
     --ok: #4CC38A;
     --ok-soft: #15291F;
-    --ink: #0E1117;
+    --ink: #0A1019;
     --shadow-window: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 48px -16px rgb(0 0 0 / 0.5);
   }
 }
@@ -82,7 +84,7 @@ body {
 img { display: block; max-width: 100%; height: auto; }
 a { color: var(--accent-ink); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
 code { font-family: var(--mono); font-size: 0.9em; }
 kbd { font: 400 0.8125rem/1 var(--mono); padding: 2px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r-sm); background: var(--surface); color: var(--text); }
 h1, h2, h3 { margin: 0; color: var(--text); font-weight: 500; }
@@ -108,7 +110,7 @@ section { padding-block: clamp(64px, 8vw, 112px); scroll-margin-top: 64px; }
 .site-header nav a:not(.button):hover { color: var(--text); }
 
 /* Buttons */
-.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 500 0.9375rem/1 var(--sans); text-decoration: none; cursor: pointer; transition: border-color 150ms var(--ease), background-color 150ms var(--ease), color 150ms var(--ease), transform 120ms var(--ease); }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: var(--r-pill); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 500 0.9375rem/1 var(--sans); text-decoration: none; cursor: pointer; transition: border-color 150ms var(--ease), background-color 150ms var(--ease), color 150ms var(--ease), transform 120ms var(--ease); }
 .button:hover { background: var(--raised); }
 .button:active { transform: scale(0.98); }
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
