@@ -180,6 +180,8 @@ pub fn display_address(site: &Site) -> String {
         "sftp"
     } else if site.encryption == FtpEncryption::RequireImplicit {
         "ftps"
+    } else if site.encryption == FtpEncryption::RequireExplicit {
+        "ftpes"
     } else {
         "ftp"
     };
@@ -189,7 +191,12 @@ pub fn display_address(site: &Site) -> String {
     } else {
         format!("{user}@")
     };
-    format!("{scheme}://{at}{}:{}", site.host, effective_port(site))
+    let host = if site.host.contains(':') && !site.host.starts_with('[') {
+        format!("[{}]", site.host)
+    } else {
+        site.host.clone()
+    };
+    format!("{scheme}://{at}{host}:{}", effective_port(site))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -436,6 +443,12 @@ mod tests {
         assert_eq!(display_address(&s), "ftp://h:21");
         s.encryption = FtpEncryption::RequireImplicit;
         assert_eq!(display_address(&s), "ftps://h:990");
+        s.encryption = FtpEncryption::RequireExplicit;
+        assert_eq!(display_address(&s), "ftpes://h:21");
+        assert_eq!(
+            display_address(&user_site("2001:db8::1", "u")),
+            "sftp://u@[2001:db8::1]:22"
+        );
         s.logon_type = LogonType::Anonymous;
         assert_eq!(effective_user(&s), "anonymous");
         s.port = 2121;

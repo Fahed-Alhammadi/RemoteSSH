@@ -47,6 +47,7 @@ pub mod events {
     pub const LOG: &str = "event:log";
     pub const QUEUE: &str = "event:queue";
     pub const PROMPT: &str = "event:prompt";
+    pub const PROMPT_DISMISS: &str = "event:prompt-dismiss";
     pub const CONNECTION: &str = "event:connection";
     pub const MENU: &str = "event:menu";
     pub const SITES: &str = "event:sites";
@@ -293,6 +294,24 @@ impl TransferHost for Host {
     }
 }
 
+/// Asks for one connection: once it is given up, its open question goes away and later ones are not asked.
+/// (The SSH engine asks from its own task, which outlives a dropped connect.)
+struct AttemptPrompter {
+    inner: Arc<dyn Prompter>,
+    token: CancellationToken,
+}
+
+#[async_trait]
+impl Prompter for AttemptPrompter {
+    async fn ask(&self, req: PromptRequest) -> Value {
+        tokio::select! {
+            biased;
+            _ = self.token.cancelled() => Value::Null,
+            answer = self.inner.ask(req) => answer,
+        }
+    }
+}
+
 /// Answers nothing (the controller is gone).
 struct Gone;
 
@@ -533,12 +552,19 @@ impl Core {
         let result = async {
             let pw = match password {
                 Some(p) => p,
-                None => self.password_for(&site).await?,
+                None => tokio::select! {
+                    pw = self.password_for(&site) => pw?,
+                    _ = token.cancelled() => return Err(cancelled()),
+                },
             };
             if !current() {
                 return Err(cancelled());
             }
-            let ctx = self.context(site.clone(), pw.clone(), false);
+            let mut ctx = self.context(site.clone(), pw.clone(), false);
+            ctx.prompter = Arc::new(AttemptPrompter {
+                inner: self.prompter.clone(),
+                token: token.clone(),
+            });
             let connected = tokio::select! {
                 r = self.connector.connect(ctx) => r?,
                 _ = token.cancelled() => return Err(cancelled()),
@@ -677,9 +703,11 @@ impl Controller {
         let _guard = runtime.enter();
         let core = Arc::new_cyclic(|weak: &Weak<Core>| {
             let emit_ui = ui.clone();
-            let broker = Arc::new(PromptBroker::new(move |envelope| {
-                emit_ui.emit(events::PROMPT, to_value(envelope));
-            }));
+            let dismiss_ui = ui.clone();
+            let broker = Arc::new(PromptBroker::new(
+                move |envelope| emit_ui.emit(events::PROMPT, to_value(envelope)),
+                move |id| dismiss_ui.emit(events::PROMPT_DISMISS, to_value(id)),
+            ));
             let prompter: Arc<dyn Prompter> = Arc::new(WindowPrompter {
                 ui: ui.clone(),
                 broker: broker.clone(),
@@ -980,12 +1008,13 @@ impl Controller {
             parse_quick_connect(&host, &user, &password, &port).map_err(|e| e.to_string())?;
         {
             let mut st = self.core.lock();
-            // Reuse the id of an identical earlier quickconnect so queued transfers keep working.
+            // Reuse the id of an identical earlier quickconnect so queued transfers keep working. One with
+            // another encryption is a different site: its transfers must keep the setting they were given.
             let address = display_address(&input.site);
             if let Some(existing) = st
                 .transient
                 .values()
-                .find(|s| display_address(s) == address)
+                .find(|s| display_address(s) == address && s.encryption == input.site.encryption)
             {
                 input.site.id = existing.id.clone();
             }
@@ -1121,20 +1150,16 @@ impl Controller {
             .await?
             .map_err(|e| e.to_string())?;
         let local = tmp.join(&entry.name);
-        let s = match core.browse() {
-            Ok(s) => s,
-            Err(e) => {
-                core.edits.discard(&tmp);
-                return Err(e);
-            }
-        };
-        if let Err(e) = s
-            .download(&remote, &local, 0, CancellationToken::new(), &|_| {})
+        // Through the queue, on its own connection: browsing goes on, and the download shows its progress
+        // and can be stopped. The queue logs a failure.
+        if let Err(e) = core
+            .transfers
+            .download_now(&site, &remote, &local, entry.size)
             .await
         {
             let edits = core.edits.clone();
             let _ = blocking(move || edits.discard(&tmp)).await;
-            return Err(core.fail(e));
+            return Err(e);
         }
         let (file, url) = (local.clone(), source_url(&site));
         blocking(move || mark_from_internet(&file, &url)).await?;
@@ -1144,14 +1169,14 @@ impl Controller {
             if let Some(dir) = dir {
                 let _ = blocking(move || edits.discard(&dir)).await;
             }
-            return Err(e.to_string());
+            return Err(core.fail(SessionError::Permanent(e.to_string())));
         }
         let shell = core.ui.shell();
         if opens_as_program(&entry.name, platform) {
             let file = local.clone();
             blocking(move || shell.reveal(&file))
                 .await?
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| core.fail(SessionError::Permanent(e.to_string())))?;
             core.log.status(format!(
                 "{} would run as a program, so it is shown in its folder instead. Open it in an editor; saved changes are offered for upload.",
                 entry.name
@@ -1160,7 +1185,7 @@ impl Controller {
         }
         blocking(move || shell.open(&local))
             .await?
-            .map_err(|e| e.to_string())
+            .map_err(|e| core.fail(SessionError::Permanent(e.to_string())))
     }
 
     // MARK: Local
@@ -1508,7 +1533,7 @@ mod tests {
             remote: &str,
             local: &Path,
             _: u64,
-            _: CancellationToken,
+            cancel: CancellationToken,
             _: &(dyn Fn(u64) + Send + Sync),
         ) -> Result<(), SessionError> {
             self.downloads
@@ -1517,6 +1542,10 @@ mod tests {
                 .push((remote.to_owned(), local.to_path_buf()));
             if remote.contains("fail") {
                 return Err(SessionError::Permanent("550 No such file".into()));
+            }
+            if remote.contains("hang") {
+                cancel.cancelled().await;
+                return Err(SessionError::cancelled());
             }
             std::fs::write(local, "content")?;
             if remote.contains("vanish") {
@@ -1551,6 +1580,19 @@ mod tests {
         async fn connect(&self, ctx: SessionContext) -> Result<Connected, SessionError> {
             self.hosts.lock().unwrap().push(ctx.site.host.clone());
             self.passwords.lock().unwrap().push(ctx.password.clone());
+            if ctx.site.host == "asks" {
+                // Like the SSH engine, whose own task asks: dropping the connect does not end it.
+                let prompter = ctx.prompter.clone();
+                let answer = tokio::spawn(async move {
+                    prompter
+                        .ask(PromptRequest::Password {
+                            title: "t".into(),
+                            message: "m".into(),
+                        })
+                        .await
+                });
+                let _ = answer.await;
+            }
             if ctx.site.host == "slow" {
                 self.release.notified().await;
             }
@@ -1658,6 +1700,53 @@ mod tests {
         assert_eq!(last["state"], json!("connected"));
         // The cancelled attempt's prompt password was not cached.
         assert!(!t.c.core.lock().passwords.contains_key(&a.id));
+    }
+
+    /// A question of a connect that was given up must not stay on screen, nor block the next site's.
+    #[tokio::test]
+    async fn leaving_a_connect_takes_its_question_away() {
+        // Asked by the controller (password) and by the engine's own task (host key, certificate).
+        for s in [
+            site("first.test", LogonType::AskForPassword),
+            site("asks", LogonType::KeyFile),
+        ] {
+            let t = setup();
+            save(&t.c, &[&s], &[]).await;
+            let (c, id) = (t.c.clone(), s.id.clone());
+            let connecting = tokio::spawn(async move { c.connect(id).await });
+            until("the question", || !t.ui.of(events::PROMPT).is_empty()).await;
+            t.c.disconnect().unwrap();
+            let given_up = tokio::time::timeout(Duration::from_secs(5), connecting).await;
+            assert_eq!(
+                given_up.expect("the connect ends").unwrap().unwrap_err(),
+                "Connection cancelled."
+            );
+            until("the question to go", || {
+                t.ui.of("event:prompt-dismiss") == [t.ui.of(events::PROMPT)[0]["id"].clone()]
+            })
+            .await;
+        }
+    }
+
+    /// `ftp://` (TLS if available) and `ftpes://` (TLS required) to one server are two sites: the queue
+    /// of the second must not fall back to the first one's weaker setting.
+    #[tokio::test]
+    async fn quickconnect_keeps_sites_with_different_encryption_apart() {
+        let t = setup();
+        let mut ids = Vec::new();
+        for address in ["ftpes://h.test", "ftp://h.test", "ftpes://h.test"] {
+            let r =
+                t.c.quick_connect(address.into(), "u".into(), "p".into(), String::new())
+                    .await
+                    .unwrap();
+            ids.push(r.connection.site.unwrap().id);
+        }
+        assert_ne!(ids[0], ids[1]);
+        assert_eq!(ids[0], ids[2]);
+        assert_eq!(
+            t.c.core.find_site(&ids[0]).unwrap().encryption,
+            crate::types::FtpEncryption::RequireExplicit
+        );
     }
 
     #[tokio::test]
@@ -1985,6 +2074,32 @@ mod tests {
             .is_err());
         assert_eq!(t.c.core.edits.counts(), (0, 0));
         assert!(t.ui.shell.opened.lock().unwrap().is_empty());
+    }
+
+    /// The download runs in the queue on its own connection, so browsing goes on and it can be stopped;
+    /// it works while the queue is paused, and leaves no row and nothing in the saved queue.
+    #[tokio::test]
+    async fn view_edit_downloads_beside_the_browse_connection() {
+        let t = connected().await;
+        t.c.core.transfers.set_processing(false);
+        t.c.view_edit("/srv".into(), file("a.txt")).await.unwrap();
+        assert_eq!(t.net.sessions.lock().unwrap().len(), 2);
+        assert!(t.c.core.transfers.all().is_empty());
+
+        let c = t.c.clone();
+        let opening = tokio::spawn(async move { c.view_edit("/srv".into(), file("hang")).await });
+        until("the row in the queue", || {
+            t.c.core.transfers.all().len() == 1 && t.net.downloads.lock().unwrap().len() == 2
+        })
+        .await;
+        t.c.core.transfers.persist();
+        let saved = std::fs::read_to_string(t._dir.path().join("queue.json")).unwrap();
+        assert!(!saved.contains("hang"), "{saved}");
+        t.c.core.transfers.stop_all();
+        let stopped = tokio::time::timeout(Duration::from_secs(5), opening).await;
+        assert!(stopped.expect("the download stops").unwrap().is_err());
+        assert!(t.c.core.transfers.all().is_empty());
+        t.c.core.edits.stop_all();
     }
 
     #[tokio::test]

@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 use tokio::runtime::Handle;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -132,6 +133,9 @@ struct State {
     /// "Apply to all" answers per direction (download, upload).
     overwrite_for_all: [Option<OverwriteChoice>; 2],
     force_overwrite: HashSet<String>,
+    /// Downloads someone waits for (`download_now`): they also run while the queue is paused, and are not
+    /// saved, since nobody waits for them after a restart.
+    waiting: HashMap<String, oneshot::Sender<Result<(), String>>>,
     /// Running items the user removed: dropped once their worker has stopped.
     remove_when_stopped: HashSet<String>,
     dirty: OrderedIds,
@@ -181,6 +185,7 @@ impl State {
         self.fresh_retry.remove(id);
         self.wrote_target.remove(id);
         self.force_overwrite.remove(id);
+        self.waiting.remove(id);
         self.removed.push(id.to_owned());
     }
 
@@ -189,6 +194,13 @@ impl State {
             .iter()
             .filter_map(|id| self.items.get(id).cloned())
             .collect()
+    }
+
+    /// The rows a restart should bring back.
+    fn to_save(&self) -> Vec<TransferItem> {
+        let mut items = self.all();
+        items.retain(|i| !self.waiting.contains_key(&i.id));
+        items
     }
 }
 
@@ -505,6 +517,35 @@ impl TransferManager {
         self.resume();
     }
 
+    /// Downloads one file now, for View/Edit, and waits for it. It is a row of the queue while it runs
+    /// (progress, stop, retries of a lost connection) and gone afterwards.
+    pub async fn download_now(
+        &self,
+        site: &Site,
+        remote: &str,
+        local: &Path,
+        size: Option<u64>,
+    ) -> Result<(), String> {
+        let item = make(
+            &site.id,
+            TransferDirection::Download,
+            local,
+            remote.to_owned(),
+            size,
+        );
+        let id = item.id.clone();
+        let (done, result) = oneshot::channel();
+        self.inner.lock().waiting.insert(id.clone(), done);
+        self.inner.add(item);
+        self.resume();
+        // Dropped unanswered: the row was removed while it waited.
+        let result = result
+            .await
+            .unwrap_or_else(|_| Err("Interrupted by user".into()));
+        self.remove(&[id]);
+        result
+    }
+
     // MARK: Queue control
 
     pub fn resume(&self) {
@@ -596,7 +637,7 @@ impl TransferManager {
 
     /// Writes the queue immediately (on quit). Later background saves are dropped.
     pub fn persist(&self) {
-        let items = self.all();
+        let items = self.inner.lock().to_save();
         self.inner.store.save_now(&items);
     }
 }
@@ -666,6 +707,10 @@ impl Inner {
             st.force_overwrite.remove(id);
             st.wrote_target.remove(id);
             st.fresh_retry.remove(id);
+            if let Some(done) = st.waiting.remove(id) {
+                let error = st.items.get(id).and_then(|i| i.error.clone());
+                let _ = done.send(error.map_or(Ok(()), Err));
+            }
         }
         self.changed(st, Some(id));
     }
@@ -694,21 +739,32 @@ impl Inner {
             st.overwrite_for_all = [None, None];
             self.schedule_idle_close(&mut st);
         }
-        if !st.processing {
-            return;
-        }
-        let free = max.saturating_sub(st.active);
-        if free == 0 {
+        let free = if st.processing {
+            max.saturating_sub(st.active)
+        } else {
+            0
+        };
+        if free == 0 && st.waiting.is_empty() {
             return;
         }
         let now = Instant::now();
-        let start: Vec<String> = st
-            .queued
-            .iter()
-            .filter(|id| st.retry_at.get(*id).is_none_or(|due| *due <= now))
-            .take(free)
+        let due = |id: &String| st.retry_at.get(id).is_none_or(|due| *due <= now);
+        // Someone waits for these: they start at once, also while the queue is paused or full.
+        let mut start: Vec<String> = st
+            .waiting
+            .keys()
+            .filter(|id| {
+                st.items.get(*id).map(|i| i.status) == Some(TransferStatus::Queued) && due(id)
+            })
             .cloned()
             .collect();
+        start.extend(
+            st.queued
+                .iter()
+                .filter(|id| !st.waiting.contains_key(*id) && due(id))
+                .take(free)
+                .cloned(),
+        );
         for id in start {
             st.retry_at.remove(&id);
             let cancel = CancellationToken::new();
@@ -728,7 +784,7 @@ impl Inner {
         if let Some(t) = st.retry_timer.take() {
             t.abort();
         }
-        if st.retry_at.is_empty() || !st.processing {
+        if st.retry_at.is_empty() || (!st.processing && st.waiting.is_empty()) {
             return;
         }
         let Some(next) = st.retry_at.values().min().copied() else {
@@ -999,7 +1055,7 @@ impl Inner {
         match item.direction {
             TransferDirection::Download => {
                 if let Some(dir) = local.parent() {
-                    std::fs::create_dir_all(dir)?;
+                    tokio::fs::create_dir_all(dir).await?;
                 }
                 session
                     .download(&item.remote_path, &local, offset, cancel.clone(), &progress)
@@ -1287,7 +1343,7 @@ impl Inner {
                     let items = {
                         let mut st = inner.lock();
                         st.save_armed = false;
-                        st.all()
+                        st.to_save()
                     };
                     inner.store.save(&items);
                 }
@@ -1327,9 +1383,17 @@ impl Inner {
     }
 }
 
+/// `mode` with the setuid, setgid and sticky bits `entry` has now.
+fn keep_special(mode: u32, entry: &FileEntry) -> u32 {
+    mode | (permissions::parse(&entry.permissions).unwrap_or(0) & permissions::SPECIAL)
+}
+
 /// Recursive chmod for the remote pane. Children are changed before their folder, so a mode without x on
 /// the folder can't lock the walk out; folders keep x wherever r is set (`folder_mode`), so e.g. 644 for
 /// "everything" leaves them openable (755). Links to folders are changed, not followed.
+///
+/// setuid, setgid and sticky belong to the item they were set on: what is below a folder keeps its own, and
+/// so do several items changed together unless the mode names them.
 pub async fn chmod_entries(
     session: &dyn RemoteSession,
     dir: &str,
@@ -1348,7 +1412,8 @@ pub async fn chmod_entries(
             if is_dir && recursive {
                 for c in s.list(&path).await? {
                     let child = remote_path::join(&path, &c.name);
-                    apply(s, child, c.is_directory && !c.is_link, mode, recursive).await?;
+                    let own = keep_special(mode & !permissions::SPECIAL, &c);
+                    apply(s, child, c.is_directory && !c.is_link, own, recursive).await?;
                 }
             }
             let m = if is_dir && recursive {
@@ -1361,6 +1426,11 @@ pub async fn chmod_entries(
     }
     for e in entries {
         let p = remote_path::join(dir, &e.name);
+        let mode = if entries.len() > 1 && mode & permissions::SPECIAL == 0 {
+            keep_special(mode, e)
+        } else {
+            mode
+        };
         apply(session, p, e.is_directory && !e.is_link, mode, recursive).await?;
     }
     Ok(())
@@ -2419,6 +2489,34 @@ mod tests {
         );
         assert_eq!(t.connects(), 1, "nothing was retried");
         assert!(!t.manager.processing());
+    }
+
+    /// A folder's setgid (or a program's setuid) must neither spread to everything below it nor be lost there.
+    #[tokio::test]
+    async fn recursive_chmod_keeps_each_items_own_special_bits() {
+        let server = Arc::new(Server::default());
+        *server.list.lock().unwrap() = Some(Box::new(|_| {
+            ["-rw-r--r--", "-rwsr-xr-x"]
+                .iter()
+                .enumerate()
+                .map(|(i, p)| FileEntry {
+                    permissions: (*p).into(),
+                    ..entry(&format!("f{i}"))
+                })
+                .collect()
+        }));
+        let s = Fake::new(&make_site(SiteFields::default()), &server);
+        chmod_entries(&*s, "/w", &[dir_entry("site", false)], 0o2755, true)
+            .await
+            .unwrap();
+        assert_eq!(
+            *server.chmods.lock().unwrap(),
+            [
+                ("/w/site/f0".to_owned(), 0o755),
+                ("/w/site/f1".to_owned(), 0o4755),
+                ("/w/site".to_owned(), 0o2755),
+            ]
+        );
     }
 
     #[tokio::test]

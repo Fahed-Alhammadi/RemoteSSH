@@ -9,11 +9,12 @@ export function useQueue() {
   const [processing, setProcessing] = useState(true)
 
   useEffect(() => {
-    void api.queueSnapshot().then((u) => {
-      setQueue(new Map(u.upserts.map((i) => [i.id, i])))
-      setProcessing(u.processing)
-    })
-    return api.onQueue((u) => {
+    // Updates that arrive before the snapshot are newer than it.
+    const gone = new Set<string>()
+    let updated = false
+    const off = api.onQueue((u) => {
+      updated = true
+      for (const id of u.removed) gone.add(id)
       setProcessing(u.processing)
       if (!u.upserts.length && !u.removed.length) return
       setQueue((q) => {
@@ -23,6 +24,13 @@ export function useQueue() {
         return next
       })
     })
+    void api.queueSnapshot().then((u) => {
+      const first = u.upserts.filter((i) => !gone.has(i.id)).map((i) => [i.id, i] as const)
+      setQueue((q) => new Map([...first, ...q]))
+      if (!updated) setProcessing(u.processing)
+      gone.clear()
+    })
+    return off
   }, [])
 
   const items = useMemo(() => [...queue.values()], [queue])

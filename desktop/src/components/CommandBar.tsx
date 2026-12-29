@@ -28,7 +28,8 @@ export function CommandBar(props: {
   syncing: boolean
   showHidden: boolean
   terminalActive: boolean
-  onQuickConnect: (address: string, password: string) => void
+  /** Resolves to whether the connection was made. */
+  onQuickConnect: (address: string, password: string) => Promise<boolean>
   onAction: (action: MenuAction) => void
 }) {
   const { connection: conn, processing, onAction } = props
@@ -40,7 +41,8 @@ export function CommandBar(props: {
         className="address"
         onSubmit={(e) => {
           e.preventDefault()
-          props.onQuickConnect(quick.address, quick.password)
+          // Not kept once it has done its work; after a failure it stays for another try.
+          void props.onQuickConnect(quick.address, quick.password).then((ok) => ok && setQuick((q) => ({ ...q, password: '' })))
         }}
       >
         <label className="address-field">

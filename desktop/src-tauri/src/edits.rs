@@ -18,6 +18,8 @@ use tokio::sync::mpsc;
 
 /// Editors write a file in several steps; changes are checked once it has been quiet this long.
 const QUIET: Duration = Duration::from_millis(300);
+/// A file that is gone may be an editor replacing it: it gets this long to come back.
+const GONE: Duration = Duration::from_secs(2);
 
 /// Called with (local file, remote path, site id) when the user agreed to upload a saved file.
 pub type OnChange = Arc<dyn Fn(PathBuf, String, String) + Send + Sync>;
@@ -169,6 +171,11 @@ impl Inner {
     /// Electron's `poll`: forgets files that are gone, removes their folders, and asks about each
     /// file saved since it was last seen.
     async fn check(&self) {
+        let missing = || self.lock().files.iter().any(|f| !f.local.exists());
+        let deadline = tokio::time::Instant::now() + GONE;
+        while missing() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(QUIET).await;
+        }
         let (changed, gone) = {
             let mut st = self.lock();
             st.files.retain(|f| f.local.exists());
@@ -302,6 +309,29 @@ mod tests {
         std::fs::remove_file(&file).unwrap();
         until("the folder to go", || !dir.exists()).await;
         assert_eq!(uploads.lock().unwrap().len(), 1);
+    }
+
+    /// Editors save by removing the file and putting a new one in its place; a slow disk or a sync
+    /// tool can leave a gap in between, which must not end the watch.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_file_that_comes_back_is_still_watched() {
+        let uploads = Arc::new(Mutex::new(0));
+        let sink = uploads.clone();
+        let w = EditWatcher::new(
+            Arc::new(Yes::default()),
+            Arc::new(move |_, _, _| *sink.lock().unwrap() += 1),
+        );
+        let file = w.temp_dir().unwrap().join("notes.txt");
+        std::fs::write(&file, "one").unwrap();
+        w.watch(file.clone(), "/srv/notes.txt".into(), "SITE".into())
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        std::fs::remove_file(&file).unwrap();
+        tokio::time::sleep(QUIET + Duration::from_millis(500)).await;
+        std::fs::write(&file, "two").unwrap();
+        until("the upload", || *uploads.lock().unwrap() == 1).await;
+        w.stop_all();
     }
 
     #[tokio::test]

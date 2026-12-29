@@ -1592,12 +1592,24 @@ impl RemoteSession for FtpSession {
     }
 }
 
+/// Whether a refused command is one the server does not know or support (500, 502, 504).
+fn command_unknown(reply: &str) -> bool {
+    ["500", "502", "504"].iter().any(|c| reply.starts_with(c))
+}
+
 /// The text after the reply code ("213 1000" → "1000").
 fn reply_value(reply: &Reply) -> &str {
     reply.text.get(4..).unwrap_or("").trim()
 }
 
 impl FtpSession {
+    fn restarting(&self, remote: &str) {
+        (self.ctx.log)(
+            LogKind::Status,
+            format!("The server cannot resume transfers; starting {remote} again."),
+        );
+    }
+
     /// One command that must succeed (2xx).
     async fn simple(&self, command: &str) -> Result<()> {
         let mut guard = self.begin().await?;
@@ -1621,9 +1633,20 @@ impl FtpSession {
         progress: &(dyn Fn(u64) + Send + Sync),
     ) -> Result<()> {
         let tcp = self.passive(c).await?;
+        let mut offset = offset;
         if offset > 0 {
-            self.expect(c, &format!("REST {offset}"), |code| code == 350)
-                .await?;
+            match self
+                .expect(c, &format!("REST {offset}"), |code| code == 350)
+                .await
+            {
+                Ok(_) => {}
+                // This server cannot resume: every retry would fail the same way, so start over.
+                Err(SessionError::Permanent(_)) => {
+                    self.restarting(remote);
+                    offset = 0;
+                }
+                Err(e) => return Err(e),
+            }
         }
         let mut data = self
             .start_transfer(c, tcp, &format!("RETR {remote}"))
@@ -1688,16 +1711,33 @@ impl FtpSession {
         progress: &(dyn Fn(u64) + Send + Sync),
     ) -> Result<()> {
         let mut file = tokio::fs::File::open(local).await?;
+        let mut offset = offset;
+        let mut appending = None;
         if offset > 0 {
-            file.seek(io::SeekFrom::Start(offset)).await?;
+            let tcp = self.passive(c).await?;
+            let command = format!("APPE {remote}");
+            appending = match self.start_transfer(c, tcp, &command).await {
+                Ok(data) => Some(data),
+                // Only "I don't know that command": a refusal for another reason (no permission) stands.
+                Err(SessionError::Permanent(m)) if command_unknown(&m) => {
+                    self.restarting(remote);
+                    offset = 0;
+                    None
+                }
+                Err(e) => return Err(e),
+            };
         }
-        let tcp = self.passive(c).await?;
-        let command = if offset > 0 {
-            format!("APPE {remote}")
-        } else {
-            format!("STOR {remote}")
+        let mut data = match appending {
+            Some(data) => {
+                file.seek(io::SeekFrom::Start(offset)).await?;
+                data
+            }
+            None => {
+                let tcp = self.passive(c).await?;
+                self.start_transfer(c, tcp, &format!("STOR {remote}"))
+                    .await?
+            }
         };
-        let mut data = self.start_transfer(c, tcp, &command).await?;
         let mut throttle = Throttle::new(self.ctx.options.upload_limit);
         let mut buf = vec![0u8; CHUNK];
         let mut done = offset;
@@ -1741,6 +1781,8 @@ mod tests {
     use crate::store::known_hosts::KnownHostsStore;
     use crate::store::tls_hosts::TlsHostsStore;
     use crate::types::ServerProtocol;
+    use std::sync::Mutex;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
     fn cert(name: &str) -> Vec<u8> {
         rcgen::generate_simple_self_signed(vec![name.to_owned()])
@@ -2079,5 +2121,95 @@ mod tests {
         assert!(check_arg("/a b").is_ok());
         assert!(check_arg("/a\r\nDELE x").is_err());
         assert!(check_arg("a\0").is_err());
+    }
+
+    /// A plain FTP server for one session: knows one file and neither resumes downloads (REST) nor
+    /// appends (APPE). Returns its port and the commands it gets.
+    async fn server_without_resume(
+        content: &'static [u8],
+    ) -> (u16, Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<u8>>>) {
+        use tokio::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let (log, sink) = (seen.clone(), stored.clone());
+        tokio::spawn(async move {
+            let (mut io, _) = listener.accept().await.unwrap();
+            let (r, mut w) = io.split();
+            let mut lines = BufReader::new(r).lines();
+            w.write_all(b"220 ready\r\n").await.unwrap();
+            let mut data: Option<TcpListener> = None;
+            while let Ok(Some(line)) = lines.next_line().await {
+                log.lock().unwrap().push(line.clone());
+                let reply = match line.split(' ').next().unwrap_or_default() {
+                    "USER" => "331 password".to_owned(),
+                    "PASS" => "230 in".into(),
+                    "PWD" => "257 \"/\"".into(),
+                    "TYPE" => "200 ok".into(),
+                    "EPSV" => {
+                        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                        let port = l.local_addr().unwrap().port();
+                        data = Some(l);
+                        format!("229 ok (|||{port}|)")
+                    }
+                    verb @ ("RETR" | "STOR") => {
+                        let (mut d, _) = data.take().unwrap().accept().await.unwrap();
+                        w.write_all(b"150 go\r\n").await.unwrap();
+                        if verb == "RETR" {
+                            d.write_all(content).await.unwrap();
+                            d.shutdown().await.unwrap();
+                        } else {
+                            let mut got = Vec::new();
+                            d.read_to_end(&mut got).await.unwrap();
+                            *sink.lock().unwrap() = got;
+                        }
+                        "226 done".into()
+                    }
+                    _ => "502 not implemented".into(),
+                };
+                w.write_all(format!("{reply}\r\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
+        (port, seen, stored)
+    }
+
+    async fn plain_session(dir: &Path, port: u16) -> Arc<FtpSession> {
+        let mut ctx = ctx(dir, false);
+        ctx.site.host = "127.0.0.1".into();
+        ctx.site.port = port;
+        ctx.site.encryption = FtpEncryption::Plain;
+        FtpSession::connect(ctx).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_server_that_cannot_resume_sends_the_whole_file_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (port, seen, _) = server_without_resume(b"complete file").await;
+        let s = plain_session(dir.path(), port).await;
+        let local = dir.path().join("a.txt");
+        std::fs::write(&local, "compl").unwrap();
+        s.download("/a.txt", &local, 5, CancellationToken::new(), &|_| {})
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&local).unwrap(), b"complete file");
+        assert!(seen.lock().unwrap().contains(&"REST 5".to_owned()));
+        s.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_server_that_cannot_append_gets_the_whole_file_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (port, _, stored) = server_without_resume(b"").await;
+        let s = plain_session(dir.path(), port).await;
+        let local = dir.path().join("a.txt");
+        std::fs::write(&local, "complete file").unwrap();
+        s.upload(&local, "/a.txt", 5, CancellationToken::new(), &|_| {})
+            .await
+            .unwrap();
+        assert_eq!(*stored.lock().unwrap(), b"complete file");
+        s.close().await;
     }
 }

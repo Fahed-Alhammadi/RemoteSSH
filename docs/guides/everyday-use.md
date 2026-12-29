@@ -44,7 +44,8 @@ Saved sites are listed in the sidebar. One click connects. Passwords go into the
 - **Synchronized browsing** opens the same folder on the other side when you open one.
 - Each pane has sortable columns, a filter, file-type icons and a switch for hidden files.
 - Create folders, rename, delete (also whole folders; on your computer, files go to the Trash or Recycle Bin) and change permissions from the right-click menu. Changing
-  permissions on a folder can include everything inside it.
+  permissions on a folder can include everything inside it. Four digits, such as `2755`, also set the setuid, setgid or
+  sticky bit; files inside a folder keep their own.
 
 ## The transfer queue
 
@@ -77,7 +78,7 @@ looking at.
 ## Edit a file on the server
 
 Right-click a file on the server and choose *View / Edit*. RemoteSSH downloads it and opens it in your usual editor.
-When you save it there, RemoteSSH uploads it again. Scripts and programs are shown in their folder instead of being
+The download shows in *Transfers*, where you can stop it. When you save the file, RemoteSSH uploads it again. Scripts and programs are shown in their folder instead of being
 opened.
 
 ## Settings

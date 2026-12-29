@@ -63,7 +63,7 @@ pub fn parse_mlsd(line: &str) -> Option<FileEntry> {
 
 /// "rwx" bits with the given type character in front ("drwxr-xr-x").
 fn with_type(type_char: char, mode: u32) -> String {
-    let symbolic = permissions::symbolic(mode & 0o777);
+    let symbolic = permissions::symbolic(mode & 0o7777);
     format!("{type_char}{}", &symbolic[1..])
 }
 

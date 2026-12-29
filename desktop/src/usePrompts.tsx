@@ -6,6 +6,8 @@ import { PromptDialog } from './components/Prompts'
 
 interface PendingPrompt {
   key: number
+  /** The core's id of a question it asked. */
+  id?: number
   request: PromptRequest
   /** Dialog icon for prompts the window asks itself (the default depends on the kind). */
   icon?: LucideIcon
@@ -31,10 +33,11 @@ export function usePrompts() {
   useEffect(
     () =>
       api.onPrompt(({ id, request }) =>
-        setPrompts((p) => [...p, { key: ++promptKey, request, resolve: (v) => void api.answerPrompt(id, v) }]),
+        setPrompts((p) => [...p, { key: ++promptKey, id, request, resolve: (v) => void api.answerPrompt(id, v) }]),
       ),
     [],
   )
+  useEffect(() => api.onPromptDismiss((id) => setPrompts((p) => p.filter((x) => x.id !== id))), [])
 
   const prompt = prompts[0]
   const dialog = prompt && (

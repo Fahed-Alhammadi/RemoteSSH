@@ -41,6 +41,9 @@ export function siteIcon(site: Site): { icon: LucideIcon; color: string } {
   return site.encryption === 'plain' ? { icon: Server, color: 'var(--c-orange)' } : { icon: Server, color: 'var(--c-blue)' }
 }
 
+/** "Work/Prod" from "/Work//Prod/". */
+const cleanFolder = (folder: string) => folder.split('/').map((p) => p.trim()).filter(Boolean).join('/')
+
 export function SiteManager(props: {
   initial: SitesState
   onClose: () => void
@@ -54,6 +57,7 @@ export function SiteManager(props: {
   const [selectedID, setSelectedID] = useState<string | null>(props.initial.sites[0]?.id ?? null)
   const [tab, setTab] = useState<'general' | 'advanced'>('general')
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [error, setError] = useState('')
   const canStore = props.initial.canStorePasswords
   const site = sites.find((s) => s.id === selectedID) ?? null
 
@@ -91,14 +95,18 @@ export function SiteManager(props: {
   }
 
   async function save(): Promise<boolean> {
+    const clean = sites.map((s) => ({ ...s, folder: cleanFolder(s.folder) }))
+    setError('')
     try {
-      const state = await api.saveSites({ sites, passwords })
+      const state = await api.saveSites({ sites: clean, passwords })
+      setSites(clean)
       setStored(new Set(state.withPassword))
       setPasswords({})
       props.onSaved(state)
       return true
     } catch (e) {
       props.onError(errorMessage(e))
+      setError(`The sites could not be saved: ${errorMessage(e)}`)
       return false
     }
   }
@@ -120,8 +128,15 @@ export function SiteManager(props: {
       setStored(new Set(state.withPassword))
       props.onSaved(state)
     } catch (e) {
+      setError(errorMessage(e))
       props.onError(errorMessage(e))
     }
+  }
+
+  /** `undefined`: nothing typed, so what is saved stays; `null`: the saved password is removed. */
+  function setPassword(value: string | null | undefined) {
+    if (!site) return
+    setPasswords(({ [site.id]: _, ...others }) => (value === undefined ? others : { ...others, [site.id]: value }))
   }
 
   const folders = [...new Set(sites.map((s) => s.folder).filter(Boolean))].sort()
@@ -142,6 +157,7 @@ export function SiteManager(props: {
         <button type="button" className="primary" disabled={!site?.host}
           onClick={async () => site && (await save()) && props.onConnect(site.id)}><Plug size={15} /> Connect</button>
       </>}>
+      {error && <p className="warning" role="alert">{error}</p>}
       <div className="site-manager">
         <aside>
           <div className="segmented">
@@ -187,7 +203,7 @@ export function SiteManager(props: {
                 <label htmlFor="site-name">Name</label>
                 <input id="site-name" value={site.name} onChange={(e) => update({ name: e.target.value })} />
                 <label htmlFor="site-folder">Folder</label>
-                <input id="site-folder" value={site.folder} list="site-folders" placeholder="None" onChange={(e) => update({ folder: e.target.value.replace(/^\/+|\/+$/g, '') })} />
+                <input id="site-folder" value={site.folder} list="site-folders" placeholder="None" onChange={(e) => update({ folder: e.target.value })} onBlur={(e) => update({ folder: cleanFolder(e.target.value) })} />
                 <datalist id="site-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
                 <label htmlFor="site-protocol">Protocol</label>
                 <select id="site-protocol" value={site.serverProtocol} onChange={(e) => setProtocol(e.target.value as ServerProtocol)}>
@@ -197,7 +213,10 @@ export function SiteManager(props: {
                 <div className="host-port">
                   <input id="site-host" value={site.host} placeholder="example.com" spellCheck={false} onChange={(e) => update({ host: e.target.value.trim() })} />
                   <input value={site.port || ''} placeholder={site.serverProtocol === 'sftp' ? '22' : site.encryption === 'requireImplicit' ? '990' : '21'}
-                    aria-label="Port" inputMode="numeric" onChange={(e) => update({ port: Number(e.target.value.replace(/\D/g, '')) || 0 })} />
+                    aria-label="Port" inputMode="numeric" onChange={(e) => {
+                      const port = Number(e.target.value.replace(/\D/g, ''))
+                      if (port <= 65535) update({ port })
+                    }} />
                 </div>
                 {site.serverProtocol === 'ftp' && (<>
                   <label htmlFor="site-encryption">Encryption</label>
@@ -218,9 +237,12 @@ export function SiteManager(props: {
                 {site.logonType === 'normal' && (<>
                   <label htmlFor="site-password">Password</label>
                   <div className="stack">
-                    <input id="site-password" type="password" value={passwordValue} disabled={!canStore}
-                      placeholder={!canStore ? 'Asked when connecting' : hasStored ? '•••••••• (saved)' : ''}
-                      onChange={(e) => setPasswords((p) => ({ ...p, [site.id]: e.target.value || (hasStored ? null : '') }))} />
+                    <div className="host-port">
+                      <input id="site-password" type="password" value={passwordValue} disabled={!canStore}
+                        placeholder={!canStore ? 'Asked when connecting' : hasStored ? '•••••••• (saved)' : ''}
+                        onChange={(e) => setPassword(e.target.value || undefined)} />
+                      {hasStored && !passwordValue && <button type="button" title="Remove the saved password" onClick={() => setPassword(null)}>Remove</button>}
+                    </div>
                     {!canStore && <small className="muted">No secure password storage (keyring) is available on this system.</small>}
                   </div>
                 </>)}

@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { effectiveUser } from './shared/site'
+import { effectivePort, effectiveUser } from './shared/site'
 import type { Site } from './shared/types'
 import type { DockPanel } from './components/LogQueue'
 import type { TerminalRequest, TerminalStatus } from './components/TerminalView'
 
-type TerminalSession = TerminalRequest & { label: string }
+/** `server`: the login the shell belongs to. The label alone may fit several sites. */
+type TerminalSession = TerminalRequest & { label: string; server: string }
 
 /**
  * The bottom dock (Activity / Transfers / Terminal) and its terminal. `site` is the connected site when it allows a
@@ -31,10 +32,12 @@ export function useDock(site: Site | null, remotePath: string | null, onError: (
   /** Shows the terminal; with `reuse`, a running shell changes to `dir` instead of a new one starting. */
   const openTerminal = (dir: string | null, reuse: boolean) => {
     if (!site) return onError('The terminal needs a connection to an SFTP site.')
-    const label = `${effectiveUser(site)}@${site.host}`
+    const port = effectivePort(site)
+    const label = `${effectiveUser(site)}@${site.host}${port === 22 ? '' : `:${port}`}`
+    const server = `${site.id} ${label}`
     // A running shell on another server is replaced rather than sent a cd.
-    const same = reuse && terminal?.label === label && terminalStatus === 'connected'
-    setTerminal((t) => ({ key: (t?.key ?? 0) + 1, dir, reuse: same, label }))
+    const same = reuse && terminal?.server === server && terminalStatus === 'connected'
+    setTerminal((t) => ({ key: (t?.key ?? 0) + 1, dir, reuse: same, label, server }))
     setTerminalActive(true)
   }
 

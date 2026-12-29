@@ -10,19 +10,26 @@ use std::sync::Mutex;
 use tokio::sync::oneshot;
 
 type Emitter = Box<dyn Fn(PromptEnvelope) + Send + Sync>;
+type Dismiss = Box<dyn Fn(u64) + Send + Sync>;
 
 /// Sends each prompt out as an `event:prompt` envelope (through the emitter the app wires in)
-/// and waits for `answer`. Dismissed prompts resolve with `null`.
+/// and waits for `answer`. Dismissed prompts resolve with `null`. A question nobody waits for any more
+/// (its connect was cancelled) is reported through `dismiss`, so the window takes it away.
 pub struct PromptBroker {
     emit: Emitter,
+    dismiss: Dismiss,
     next_id: AtomicU64,
     pending: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
 }
 
 impl PromptBroker {
-    pub fn new(emit: impl Fn(PromptEnvelope) + Send + Sync + 'static) -> Self {
+    pub fn new(
+        emit: impl Fn(PromptEnvelope) + Send + Sync + 'static,
+        dismiss: impl Fn(u64) + Send + Sync + 'static,
+    ) -> Self {
         Self {
             emit: Box::new(emit),
+            dismiss: Box::new(dismiss),
             next_id: AtomicU64::new(1),
             pending: Mutex::new(HashMap::new()),
         }
@@ -44,12 +51,28 @@ impl PromptBroker {
     }
 }
 
+/// Takes the question away when its asker is dropped before the answer.
+struct Asking<'a> {
+    broker: &'a PromptBroker,
+    id: u64,
+}
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        let open = self.broker.pending.lock().unwrap().remove(&self.id);
+        if open.is_some() {
+            (self.broker.dismiss)(self.id);
+        }
+    }
+}
+
 #[async_trait]
 impl Prompter for PromptBroker {
     async fn ask(&self, request: PromptRequest) -> Value {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(id, tx);
+        let _asking = Asking { broker: self, id };
         (self.emit)(PromptEnvelope { id, request });
         rx.await.unwrap_or(Value::Null)
     }
@@ -71,7 +94,10 @@ mod tests {
     fn broker() -> (Arc<PromptBroker>, Arc<Mutex<Vec<PromptEnvelope>>>) {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
-        let b = Arc::new(PromptBroker::new(move |e| sink.lock().unwrap().push(e)));
+        let b = Arc::new(PromptBroker::new(
+            move |e| sink.lock().unwrap().push(e),
+            |_| {},
+        ));
         (b, seen)
     }
 

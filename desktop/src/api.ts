@@ -80,6 +80,7 @@ export const api: RemoteSSHApi = {
   onLog: (cb) => on(Events.log, cb),
   onQueue: (cb) => on(Events.queue, cb),
   onPrompt: (cb) => on(Events.prompt, cb),
+  onPromptDismiss: (cb) => on(Events.promptDismiss, cb),
   onConnection: (cb) => on(Events.connection, cb),
   onMenu: (cb) => on(Events.menu, cb),
   onSitesChanged: (cb) => on(Events.sites, cb),
