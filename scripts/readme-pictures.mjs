@@ -24,7 +24,7 @@ const draw = async (html, file) => {
 }
 
 // The header: one idea, a file handed over from your computer to your server, as in the app icon
-// ("Quiet handoff"). Workbench colours: brand ink, accent blue, light accent. Fonts: IBM Plex from the website.
+// ("Quiet handoff"). Colours: brand ink, accent blue, light accent. Fonts: IBM Plex from the website.
 await draw(`<style>
 @font-face{font-family:Cond;src:url(${url('Website/fonts/plex-sans-condensed-600.woff2')});font-weight:600}
 @font-face{font-family:Plex;src:url(${url('Website/fonts/plex-sans-400.woff2')});font-weight:400}
@@ -65,11 +65,11 @@ await draw(`<style>
 </div>
 <img class="s" src="${url('screenshots/linux/terminal-dark.png')}" alt=""></div>`, 'header.png')
 
-// Feature pictures. The Linux screenshots are 1280 x 800 CSS pixels at 2x; the sites sidebar takes the first 223.
+// Feature pictures. The Linux screenshots are 1280 x 800 CSS pixels at 2x; the sites sidebar takes the first 268.
 // [screenshot, picture, left, top, width, height]: the part worth showing, in CSS pixels.
 for (const [shot, file, left, top, width, height] of [
-  ['app-light', 'both-sides', 223, 44, 1057, 452],
-  ['terminal-light', 'terminal', 230, 555, 1040, 222],
+  ['app-light', 'both-sides', 272, 64, 1008, 460],
+  ['terminal-light', 'terminal', 272, 518, 1008, 236],
 ]) {
   await draw(`<div id="c" style="width:${width}px;height:${height}px;overflow:hidden;border-radius:14px;position:relative;background:#fff">
     <img src="${url(`screenshots/linux/${shot}.png`)}" style="position:absolute;width:1280px;left:-${left}px;top:-${top}px"></div>`, file + '.png')
