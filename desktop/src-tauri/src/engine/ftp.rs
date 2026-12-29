@@ -2212,4 +2212,12 @@ mod tests {
         assert_eq!(*stored.lock().unwrap(), b"complete file");
         s.close().await;
     }
+
+    /// aws-lc (TLS and SSH) must take its first random numbers from the operating system. Its default measures the
+    /// CPU's timing instead and ends the whole app when that fails, which happens on Windows in virtual machines
+    /// (aws/aws-lc-rs issue 1072). The switch is in `.cargo/config.toml`; without that file it would be lost silently.
+    #[test]
+    fn random_numbers_come_from_the_operating_system() {
+        assert_eq!(option_env!("AWS_LC_SYS_NO_JITTER_ENTROPY"), Some("1"));
+    }
 }
