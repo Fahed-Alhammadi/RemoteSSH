@@ -1,7 +1,8 @@
 name: Release
 
-# Push a tag like v2.1.0 to build every platform and publish one GitHub release with all the packages.
-# The app versions come from the tag. Nothing is published if any job fails.
+# Push a tag like v2.1.0 to build every platform and make one draft release with all the packages. The draft is published
+# by hand once its files were looked at: gh release edit vX.Y.Z --draft=false --latest. Never build or upload them again.
+# The app versions come from the tag. There is no draft if any job fails.
 # - tested: on a tag, stops everything unless desktop.yml passed with the same files (scripts/ci-proof.sh).
 # - desktop: builds the Tauri app (desktop/) for Windows x64 + arm64 (NSIS, per user) and Linux x64 + arm64
 #   (AppImage, .deb, built on Ubuntu 22.04). No secrets and no environment: build scripts, proc-macros and npm
@@ -15,7 +16,9 @@ name: Release
 #   download and RemoteSSH_<v>_universal.app.tar.gz for the updater. On a tag it runs in `desktop-release`: the app
 #   and the dmg are Developer ID signed (MACOS_CERTIFICATE_P12 / _PASSWORD), notarized and stapled (APPLE_API_*).
 #   A manual run builds it unsigned, with no environment and no secrets.
-# - release: publishes the installers, the dmg and latest.json.
+# - check: installs those exact files on clean runners (Windows, Linux and macOS, Intel and Arm) over the release before,
+#   with a site list, and opens them (scripts/check-package.py). Look at its pictures (artifacts check-*) before publishing.
+# - release: puts the installers, the dmg and latest.json in a draft release. Installed apps do not see a draft.
 # - e2e-windows (manual runs only): installs the Windows x64 installer and runs desktop/e2e/ against local servers.
 # "Run workflow" (manual) is a dry run at the version in desktop/package.json: the same builds (the Mac app not
 # Developer ID signed), signed for the updater with a throwaway key, and latest.json written, all kept on the run as artifacts. No environment, no secrets, no release.
@@ -95,7 +98,7 @@ jobs:
         with:
           toolchain: stable
       # The frontend build lists the Rust crates' licenses for About (scripts/notices.mjs).
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-about@0.9.3
       - run: npm ci
@@ -458,7 +461,7 @@ jobs:
           toolchain: stable
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       # The frontend build lists the Rust crates' licenses for About (scripts/notices.mjs).
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-about@0.9.3
       - run: npm ci
@@ -552,9 +555,62 @@ jobs:
           path: ${{ runner.temp }}/packages
           if-no-files-found: error
 
+  # The packages of this run, installed over the published release and opened, before anyone can download them.
+  check:
+    name: Install and open on ${{ matrix.os }}
+    needs: sign
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-signed
+          path: new
+      - name: The release before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --dir old --pattern '*.exe' --pattern '*.deb' --pattern '*.dmg'
+      - name: A screen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick
+          Xvfb :99 -screen 0 1400x900x24 -nolisten tcp &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - name: Signature and notarization
+        if: runner.os == 'macOS' && github.event_name == 'push'
+        run: |
+          mkdir updater && tar -xzf new/RemoteSSH_*_universal.app.tar.gz -C updater
+          spctl -a -vv --type execute updater/RemoteSSH.app
+          xcrun stapler validate updater/RemoteSSH.app
+          spctl -a -vv -t open --context context:primary-signature new/RemoteSSH_*_universal.dmg
+      - name: Install and open
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          if [ -n "$TAG" ]; then VERSION="${TAG#v}"; else VERSION="$(node -p "require('./desktop/package.json').version")"; fi
+          python="$(command -v python3 || command -v python)"
+          "$python" scripts/check-package.py --new new --old old --version "$VERSION" --out pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: check-${{ matrix.os }}
+          path: pictures
+          if-no-files-found: warn
+
   release:
     if: github.event_name == 'push'
-    needs: sign
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -575,11 +631,12 @@ jobs:
             test -f "$ARTIFACTS/$f" || { echo "::error::$f is missing"; exit 1; }
           done
           ls -l "$ARTIFACTS"
+          # To compare with what is downloaded and published later.
+          (cd "$ARTIFACTS" && sha256sum -- *) | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           name: ${{ github.ref_name }}
-          draft: false
+          draft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
-          make_latest: ${{ !contains(github.ref_name, '-') }}
           generate_release_notes: true
           files: ${{ runner.temp }}/artifacts/*

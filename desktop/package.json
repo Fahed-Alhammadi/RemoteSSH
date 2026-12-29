@@ -1,7 +1,7 @@
 {
   "name": "remotessh",
   "productName": "RemoteSSH",
-  "version": "2.0.0",
+  "version": "3.1.0",
   "description": "SFTP, FTP and FTPS file transfer client",
   "license": "MIT",
   "author": "Fahed Alhammadi",
