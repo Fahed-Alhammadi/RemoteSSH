@@ -1,6 +1,6 @@
 # All features
 
-What RemoteSSH 3.0 can do, on macOS, Windows and Linux alike. [Everyday use](guides/everyday-use.md) shows how to use
+What RemoteSSH 3.1 can do, on macOS, Windows and Linux alike. [Everyday use](guides/everyday-use.md) shows how to use
 it; [How RemoteSSH keeps you safe](guides/security.md) has the security details.
 
 ## Contents

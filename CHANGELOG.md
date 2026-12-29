@@ -3,7 +3,7 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
-## Unreleased
+## 3.1.0 (2026-12-29)
 
 **A new look, and a long list of fixes.**
 
@@ -29,7 +29,7 @@ All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 - **Permissions:** the setuid, setgid and sticky bits are shown and kept. Changing a folder with everything in it leaves
   these bits of the files inside alone.
 - **Terminal:** a shell started while the panel was opening no longer stays one line high.
-- **Linux:** a keyring that was locked when RemoteSSH started is found once it is unlocked.
+- **Linux:** a keyring that was not ready yet when RemoteSSH started is found once it is, so passwords can be saved.
 - Smaller fixes: the folder you drop on is always highlighted; *Copy URL* is right for IPv6 addresses, `ftpes://` and user
   names with special characters; more errors appear in the activity log.
 

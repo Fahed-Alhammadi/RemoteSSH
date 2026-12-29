@@ -8,8 +8,8 @@ Only the [latest release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/
 
 | Version | Supported |
 | --- | --- |
-| 3.0.x | ✅ |
-| 2.x and older | ❌ |
+| 3.1.x | ✅ |
+| 3.0.x and older | ❌ |
 
 The 2.x Mac app does not update itself to 3.0. Export your sites, remove it and install 3.0 (see [Installing and updating](docs/guides/install.md#updating-to-30-on-macos)). RemoteSSH 1.x for Windows and Linux does not update itself either (see [Updating from 1.x](docs/guides/install.md#updating-from-1x-on-windows-and-linux)).
 
