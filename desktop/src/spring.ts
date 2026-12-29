@@ -35,8 +35,9 @@ export function springTo(from: number, to: number, opts: SpringOptions, onFrame:
     return () => cancelAnimationFrame(frame)
   }
   const step = (now: number) => {
-    let dt = last ? Math.min(0.064, (now - last) / 1000) : 1 / 60
+    let dt = last ? Math.min(0.25, (now - last) / 1000) : 1 / 60
     last = now
+    // The real time between frames (up to a stall), so slow drawing skips ahead instead of playing in slow motion.
     // Fixed small sub-steps keep stiff springs stable whatever the frame rate.
     while (dt > 0) {
       const h = Math.min(dt, 1 / 240)

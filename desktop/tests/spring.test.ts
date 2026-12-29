@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { project, rubberband, VelocityTracker } from '../src/spring'
+import { describe, expect, it, vi } from 'vitest'
+import { project, rubberband, springTo, VelocityTracker } from '../src/spring'
 
 describe('gesture math', () => {
   it('projects a flick the way Apple does (exponential deceleration)', () => {
@@ -26,5 +26,21 @@ describe('gesture math', () => {
     t.add(20, 32)
     expect(t.velocity(40)).toBeCloseTo(625)
     expect(t.velocity(200)).toBe(0)
+  })
+})
+
+describe('slow drawing', () => {
+  it('takes no longer when every frame takes a fifth of a second', () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+    let next: ((now: number) => void) | null = null
+    vi.stubGlobal('requestAnimationFrame', (f: (now: number) => void) => ((next = f), 1))
+    let done = false
+    let highest = 0
+    springTo(0, 200, {}, (v) => (highest = Math.max(highest, v)), () => (done = true))
+    let now = 1000
+    for (; !done && now < 9000; now += 200) next!(now)
+    vi.unstubAllGlobals()
+    expect(now - 1000).toBeLessThanOrEqual(1000)
+    expect(highest).toBeLessThanOrEqual(200.5)
   })
 })

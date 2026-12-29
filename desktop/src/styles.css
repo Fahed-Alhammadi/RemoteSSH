@@ -1235,6 +1235,12 @@ html.dragging.drop-ok, html.dragging.drop-ok * { cursor: copy !important; }
 .site-manager .segmented button { height: 28px; }
 .site-manager .segmented button:first-child { flex: 1; }
 
+/* Linux: the same design without soft shadows and blur, which take most of the drawing time there (measured without a
+   graphics card at 2x: 45 ms a frame instead of 160). Borders carry the shapes. */
+:root.flat { --shadow-glass: none; --shadow-sm: none; --material-blur: none; --material: var(--elevated); }
+.flat .squircle, .flat .sidebar-logo-frame, .flat button.primary, .flat .site-item, .flat .term-panel, .flat .empty-icon, .flat .about-brand { box-shadow: none; }
+.flat .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
 /* Small windows (the smallest is 900 px): a narrower sidebar, and Connect is its icon only */
 @media (max-width: 1080px) {
   .sidebar:not(.collapsed) { width: 212px; }

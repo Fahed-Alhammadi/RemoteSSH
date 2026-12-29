@@ -11,6 +11,7 @@ All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
   for every site (green for SFTP, blue for FTP with TLS, orange for plain FTP).
 - **Sites sidebar:** search your sites by name, server, user or folder. Collapse the sidebar to a strip of initials to give
   the files more room; it stays that way after a restart. The switch for system, light or dark is at the bottom.
+- On Linux the design is drawn without soft shadows and blur, so that it stays quick without a graphics card.
 
 - **Terminal:** *Open Terminal Here* could type into the shell of another server when two sites have the same user and
   host but different ports. It now opens a new shell for the other site.
