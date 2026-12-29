@@ -81,7 +81,7 @@ The pictures in `screenshots/linux/`, the README and the website come from a rel
 only (the demo user `alex` on the server `demo`):
 
 ```bash
-scripts/linux-screenshots.sh 3.0.1        # needs Docker (DOCKER_HOST); runs the .deb in a throwaway container
+scripts/linux-screenshots.sh 3.1.1        # needs Docker (DOCKER_HOST); runs the .deb in a throwaway container
 npm i --prefix /tmp/pw playwright-core    # once, outside the project
 PLAYWRIGHT_CORE=/tmp/pw/ node scripts/readme-pictures.mjs
 ```

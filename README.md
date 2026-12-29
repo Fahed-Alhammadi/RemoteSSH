@@ -163,13 +163,13 @@ lists where everything else is kept.
 
 | | |
 | --- | --- |
-| <img src="screenshots/linux/app-dark.png" alt="RemoteSSH in dark mode: saved sites, both folders side by side and the activity log." width="420"> | <img src="screenshots/macos/app-light.png" alt="RemoteSSH on a Mac: a download from an FTPS server, with the new file marked in the local pane." width="420"> |
+| <img src="screenshots/linux/app-dark.png" alt="RemoteSSH in dark mode: saved sites, both folders side by side and the activity log." width="420"> | <img src="screenshots/macos/app-light.png" alt="RemoteSSH on a Mac, connected to an FTPS server: files that differ between the two sides are marked." width="420"> |
 | <img src="screenshots/linux/terminal-dark.png" alt="The terminal tab in dark mode, open in the folder shown in the remote pane." width="420"> | <img src="screenshots/linux/about-light.png" alt="About RemoteSSH: the brand panel with the version, then Support, Project and Legal rows." width="420"> |
 | <img src="docs/assets/updates.png" alt="Settings, Updates: the switch for checking for updates automatically." width="300"> | <img src="screenshots/macos/certificate-dark.png" alt="The certificate question on a Mac, in dark mode." width="420"> |
 
 </details>
 
-The pictures come from RemoteSSH 3.0 (Linux 3.0.1, Mac 3.0.0), with sample data. More in
+The pictures come from RemoteSSH 3.1, with sample data. More in
 [`screenshots/`](screenshots/).
 
 ## Development

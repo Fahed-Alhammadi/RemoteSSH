@@ -68,8 +68,11 @@ On a Mac use ⌘ where this table says Ctrl. When the terminal has the focus, ke
 - Live tests against real SFTP, FTP and FTPS servers (started for the test by `scripts/test-servers.sh`) run on macOS
   and Linux.
 - Saved passwords are tested in the real Keychain, Credential Manager and GNOME Keyring, on every push and pull request.
-- The signed Mac release has been installed and has updated itself through the built-in updater.
-- For 3.0.3, test builds updated themselves on macOS, on Windows 11 and on Linux (`.deb` and AppImage), and found the
-  password saved before the update. The Windows app was also used in a real desktop session: connecting, uploading,
-  downloading, View/Edit, the terminal with copy and paste, and FTPS. All of this was on x64 for Windows and Linux, and
-  on Apple silicon for the Mac.
+- Every release is installed over the one before, with a site list, and opened on clean machines before it is published:
+  Windows, Linux (`.deb` and AppImage) and macOS, each on Intel and Arm. 3.1.1 is the first release checked this way.
+- For 3.1.1, the finished Windows and Linux packages were also used in a real session on x64: connecting, the terminal,
+  permissions, View/Edit, saved passwords and FTPS. On a Mac (Apple silicon) this was a test build: connecting, the
+  terminal, upload, download and permissions.
+- After 3.1.1 was published, an installed 3.0.3 on Windows 11 updated itself to it and kept its sites. On macOS and Linux
+  (`.deb` and AppImage) the updater was last tried with 3.0.3.
+- On Arm (Windows and Linux) and on an Intel Mac, the app has been opened, but not used with a server.
