@@ -83,7 +83,7 @@ looking at.
 ## Edit a file on the server
 
 Right-click a file on the server and choose *View / Edit*. RemoteSSH downloads it and opens it in your usual editor.
-The download shows in *Transfers*, where you can stop it. When you save the file, RemoteSSH uploads it again. Scripts and programs are shown in their folder instead of being
+The download shows in *Transfers*, where you can stop it. When you save the file, RemoteSSH asks whether to upload it again. Scripts and programs are shown in their folder instead of being
 opened.
 
 ## Settings
