@@ -7,7 +7,7 @@ The version before (--old) is installed and given a site list first; the new one
 report its version and still have the sites. On Linux the AppImage is opened too. Then a site list is opened the way a
 double click does it, and imported (on the Mac only the picture shows the question). Pictures go to --out.
 Never run it on a computer someone uses: it replaces the installed RemoteSSH and its data. Needs CI=true."""
-import argparse, glob, json, os, platform, plistlib, subprocess, sys, time
+import argparse, glob, json, os, platform, plistlib, signal, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SYSTEM = platform.system()
@@ -95,11 +95,12 @@ def picture(path, pid):
 
 
 def double_click(file):
-    """Opens the file with the program the system has registered for it."""
+    """Opens the file with the program the system has registered for it. Linux: as GNOME does; without a desktop
+    xdg-open does not know the file type and starts a browser."""
     if SYSTEM == 'Windows':
         os.startfile(file)
     else:
-        run('xdg-open' if SYSTEM == 'Linux' else 'open', file)
+        subprocess.run(['gio', 'open', file] if SYSTEM == 'Linux' else ['open', file], check=True, timeout=30)
 
 
 # Through the accessibility tree, as a screen reader does: keys would go to whatever is in front (the welcome screen).
@@ -107,12 +108,8 @@ PRESS_IMPORT = """
 Add-Type -A UIAutomationClient,UIAutomationTypes
 $w = [Windows.Automation.AutomationElement]::FromHandle((Get-Process -Id PID).MainWindowHandle)
 $name = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, 'Import')
-foreach ($i in 1..20) {
-  $b = $w.FindFirst('Descendants', $name)
-  if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed Import'; exit }
-  Start-Sleep 1
-}
-'no Import button'
+$b = $w.FindFirst('Descendants', $name)
+if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed Import' } else { 'no Import button' }
 """
 
 
@@ -123,11 +120,11 @@ def press_import(pid):
         run('xdotool', 'search', '--onlyvisible', '--name', '^RemoteSSH$', 'windowfocus', '--sync', 'key', 'Return')
 
 
-def open_app(name, program, out, env=None, file=None):
+def open_app(name, program, out, env=None, file=None, imported=None):
     """Starts the program and looks at it for a while: it must stay open and show its window. `file` is then opened
-    from the desktop, and the question about it is answered with Import."""
+    from the desktop, and Import is pressed until `imported` is true (a slow runner may miss the first press)."""
     log = open(os.path.join(out, f'{name}.log'), 'w')
-    p = subprocess.Popen([program], stdout=log, stderr=log, env={**os.environ, **(env or {})})
+    p = subprocess.Popen([program], stdout=log, stderr=log, env={**os.environ, **(env or {})}, start_new_session=SYSTEM == 'Linux')
     try:
         end = time.time() + 60
         while p.poll() is None and not window(p.pid) and time.time() < end:
@@ -140,10 +137,13 @@ def open_app(name, program, out, env=None, file=None):
         if shown:
             picture(os.path.abspath(os.path.join(out, f'{name}.png')), p.pid)
         if shown and file:
-            press_import(p.pid)
-            time.sleep(5)
+            end = time.time() + 60
+            while SYSTEM != 'Darwin' and not imported() and time.time() < end:
+                press_import(p.pid)
+                time.sleep(4)
     finally:
-        p.kill()
+        # All of it: an AppImage starts the app as a second process, which would answer the next start.
+        os.killpg(p.pid, signal.SIGKILL) if SYSTEM == 'Linux' else p.kill()
         p.wait()
         time.sleep(3)
     if not shown:
@@ -165,7 +165,16 @@ def main():
     run(sys.executable, '-I', os.path.join(ROOT, 'desktop', 'e2e', 'seed_data.py'), DATA, 'light', '', '', 'demo.example.com', '22', '-')
     open_app('before', program, a.out)
     sites = os.path.join(DATA, 'sites.json')
-    names = lambda: [s['name'] for s in json.load(open(sites, encoding='utf-8'))]
+
+    def names():
+        for _ in range(5):  # Windows refuses to open the file while the app replaces it
+            try:
+                with open(sites, encoding='utf-8') as f:
+                    return [s['name'] for s in json.load(f)]
+            except (OSError, ValueError):
+                time.sleep(1)
+        return []
+
     before = names()
 
     program, version = install(a.new)
@@ -185,8 +194,8 @@ def main():
             'serverProtocol': 'sftp', 'encryption': 'explicitIfAvailable', 'logonType': 'normal'}
     with open(file, 'w', encoding='utf-8') as f:
         json.dump({'format': 'remotessh.sites', 'version': 1, 'exportedAt': '2026-12-31T12:00:00Z', 'sites': [site]}, f)
-    open_app('double-click', program, a.out, file=file)
     want = before if SYSTEM == 'Darwin' else before + ['Opened site']
+    open_app('double-click', program, a.out, file=file, imported=lambda: names() == want)
     if names() != want:
         sys.exit(f'::error::opening a site list: {want} expected, the sites are {names()}')
     print('a site list opened from the desktop', 'asks before it is imported' if SYSTEM == 'Darwin' else 'is imported')

@@ -418,7 +418,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick xdg-utils
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick libglib2.0-bin dbus
           Xvfb :99 -screen 0 1400x900x24 -nolisten tcp &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
       - name: Signature and notarization
@@ -434,7 +434,9 @@ jobs:
         run: |
           if [ -n "$TAG" ]; then VERSION="${TAG#v}"; else VERSION="$(node -p "require('./desktop/package.json').version")"; fi
           python="$(command -v python3 || command -v python)"
-          "$python" scripts/check-package.py --new new --old old --version "$VERSION" --out pictures
+          # Linux: a session bus of its own, through which a second start reaches the running app.
+          bus=(); if [ "$RUNNER_OS" = Linux ]; then bus=(dbus-run-session --); fi
+          "${bus[@]}" "$python" scripts/check-package.py --new new --old old --version "$VERSION" --out pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
