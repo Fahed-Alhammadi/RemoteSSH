@@ -4,7 +4,10 @@ import type { ChmodAnswer, OverwriteAnswer, PromptRequest, TrustAnswer } from '.
 import { formatDate, formatSize, Permissions } from '../shared/util'
 import { Modal } from './ui'
 
-/** One dialog for whichever question is first in the queue. `done(null)` means dismissed. */
+/**
+ * One dialog for whichever question is first in the queue. `done(null)` means dismissed. A click beside it is no answer:
+ * the second click of a double click on a site would reject the host key before anyone has read the question.
+ */
 export function PromptDialog({ request, icon, done }: { request: PromptRequest; icon?: LucideIcon; done: (value: unknown) => void }) {
   switch (request.kind) {
     case 'text':
@@ -12,7 +15,7 @@ export function PromptDialog({ request, icon, done }: { request: PromptRequest; 
       return <TextPrompt request={request} icon={icon} done={done} />
     case 'confirm':
       return (
-        <Modal title={request.title} icon={icon ?? TriangleAlert} onClose={() => done(false)} width={440}
+        <Modal closeOnBackdrop={false} title={request.title} icon={icon ?? TriangleAlert} onClose={() => done(false)} width={440}
           footer={<>
             <button type="button" onClick={() => done(false)}>Cancel</button>
             <button type="button" className={request.destructive ? 'danger' : 'primary'} autoFocus onClick={() => done(true)}>{request.confirm}</button>
@@ -75,7 +78,7 @@ function TextPrompt({ request, icon, done }: {
     input.current?.setSelectionRange(0, dot > 0 ? dot : value.length)
   }, [])
   return (
-    <Modal title={request.title} icon={icon ?? (request.kind === 'password' ? KeyRound : Pencil)} onClose={() => done(null)} width={440}
+    <Modal closeOnBackdrop={false} title={request.title} icon={icon ?? (request.kind === 'password' ? KeyRound : Pencil)} onClose={() => done(null)} width={440}
       footer={<>
         <button type="button" onClick={() => done(null)}>Cancel</button>
         <button type="submit" form="text-prompt" className="primary">OK</button>
@@ -99,7 +102,7 @@ function TextPrompt({ request, icon, done }: {
 
 function TrustPrompt(props: { title: string; message: string; details: [string, string][]; warning: boolean; replaceLabel?: string; done: (v: TrustAnswer) => void }) {
   return (
-    <Modal title={props.title} icon={props.warning ? ShieldAlert : ShieldQuestion} onClose={() => props.done('reject')} width={560}
+    <Modal closeOnBackdrop={false} title={props.title} icon={props.warning ? ShieldAlert : ShieldQuestion} onClose={() => props.done('reject')} width={560}
       footer={<>
         <button type="button" onClick={() => props.done('reject')} autoFocus>Cancel</button>
         <button type="button" onClick={() => props.done('once')}>Trust Once</button>
@@ -143,7 +146,7 @@ function OverwritePrompt({ request, done }: { request: Extract<PromptRequest, { 
     </div>
   )
   return (
-    <Modal title="Target file already exists" icon={FilePen} onClose={() => done(null)} width={600}
+    <Modal closeOnBackdrop={false} title="Target file already exists" icon={FilePen} onClose={() => done(null)} width={600}
       footer={<>
         <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Always use this action</label>
         <span className="spacer" />
@@ -186,7 +189,7 @@ function ChmodPrompt({ request, done }: { request: Extract<PromptRequest, { kind
   const bits = [['Read', 4], ['Write', 2], ['Execute', 1]] as const
   const title = request.names.length === 1 ? request.names[0] : `${request.names.length} items`
   return (
-    <Modal title={`Change permissions – ${title}`} icon={KeyRound} onClose={() => done(null)} width={460}
+    <Modal closeOnBackdrop={false} title={`Change permissions – ${title}`} icon={KeyRound} onClose={() => done(null)} width={460}
       footer={<>
         <button type="button" onClick={() => done(null)}>Cancel</button>
         <button type="button" className="primary" disabled={!valid(text)} onClick={() => done({ mode, recursive })}>Apply</button>

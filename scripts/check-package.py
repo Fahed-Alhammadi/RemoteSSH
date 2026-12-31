@@ -102,17 +102,30 @@ def double_click(file):
         run('xdg-open' if SYSTEM == 'Linux' else 'open', file)
 
 
-def press_enter(pid):
+# Through the accessibility tree, as a screen reader does: keys would go to whatever is in front (the welcome screen).
+PRESS_IMPORT = """
+Add-Type -A UIAutomationClient,UIAutomationTypes
+$w = [Windows.Automation.AutomationElement]::FromHandle((Get-Process -Id PID).MainWindowHandle)
+$name = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, 'Import')
+foreach ($i in 1..20) {
+  $b = $w.FindFirst('Descendants', $name)
+  if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed Import'; exit }
+  Start-Sleep 1
+}
+'no Import button'
+"""
+
+
+def press_import(pid):
     if SYSTEM == 'Windows':
-        run('powershell', '-NoProfile', '-Command',
-            f'$s=New-Object -ComObject WScript.Shell; [void]$s.AppActivate({pid}); Start-Sleep 1; $s.SendKeys("{{ENTER}}")')
+        print(run('powershell', '-NoProfile', '-Command', PRESS_IMPORT.replace('PID', str(pid))))
     elif SYSTEM == 'Linux':
         run('xdotool', 'search', '--onlyvisible', '--name', '^RemoteSSH$', 'windowfocus', '--sync', 'key', 'Return')
 
 
 def open_app(name, program, out, env=None, file=None):
     """Starts the program and looks at it for a while: it must stay open and show its window. `file` is then opened
-    from the desktop, and the question about it is answered with Enter."""
+    from the desktop, and the question about it is answered with Import."""
     log = open(os.path.join(out, f'{name}.log'), 'w')
     p = subprocess.Popen([program], stdout=log, stderr=log, env={**os.environ, **(env or {})})
     try:
@@ -127,7 +140,7 @@ def open_app(name, program, out, env=None, file=None):
         if shown:
             picture(os.path.abspath(os.path.join(out, f'{name}.png')), p.pid)
         if shown and file:
-            press_enter(p.pid)
+            press_import(p.pid)
             time.sleep(5)
     finally:
         p.kill()

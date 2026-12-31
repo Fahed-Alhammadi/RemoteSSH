@@ -17,6 +17,8 @@ leave a damaged file.**
   file, which stayed after resuming. The last 4 MiB are now sent again, also when the size looks complete.
 - **Linux AppImage:** programs that RemoteSSH opens (View/Edit, links) no longer get the AppImage's own libraries, which
   could keep them from starting.
+- **Questions** (host key, password, overwrite) stay open when you click beside them. Before, a double click on a site
+  could reject its host key with the second click.
 - **FTP:** very large folder listings are read while they arrive and need much less memory.
 - **FTPS:** when an encrypted connection fails, the activity log says why in plain words.
 - **macOS:** the question about your local network says what RemoteSSH needs it for.

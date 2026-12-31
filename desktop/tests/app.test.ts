@@ -98,6 +98,15 @@ describe('site lists opened from the desktop', () => {
 })
 
 describe('shortcuts and open dialogs', () => {
+  it('does not take a click beside a question for an answer', async () => {
+    await fake.current.emit('onPrompt', { id: 7, request: { kind: 'hostKey', host: 'h', port: 22, keyType: 'k', fingerprint: 'f', changed: false } })
+    await act(async () => void document.querySelector('.modal-backdrop')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    expect(dialogs()).toEqual(['Unknown host key'])
+    expect(fake.current.calls('answerPrompt')).toEqual([])
+    await click(button('Trust Once'))
+    expect(fake.current.calls('answerPrompt')).toEqual([[7, 'once']])
+  })
+
   it('leaves an open dialog and its edits alone, and still keeps the key from the web view', async () => {
     await fake.current.emit('onMenu', 'settings')
     expect(dialogs()).toEqual(['Settings'])
