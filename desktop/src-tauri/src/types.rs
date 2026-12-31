@@ -262,6 +262,17 @@ pub struct SitesState {
     pub can_store_passwords: bool,
 }
 
+/// A `.remotessh` file opened from the desktop, for the question before it is imported.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedSites {
+    /// Its name, without the folder.
+    pub file: String,
+    pub sites: usize,
+    /// Whether it also holds saved passwords.
+    pub passwords: bool,
+}
+
 /// Questions the backend asks the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(

@@ -4,9 +4,11 @@ pub mod edits;
 pub mod engine;
 pub mod log;
 pub mod menu;
+pub mod opened;
 pub mod prompts;
 #[cfg(target_os = "macos")]
 mod restart;
+pub mod shell;
 pub mod site;
 pub mod store;
 pub mod terminal;
@@ -26,9 +28,12 @@ pub fn run() {
         // First: a second instance would rewrite sites.json, the queue and the trust stores,
         // and run its own updater. The lock is keyed on the identifier, so a development run
         // (its own identifier) and the installed app do not share it.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             window::raise(app.get_webview_window(window::MAIN).as_ref());
+            opened::from_second_launch(app, args, &cwd);
         }))
+        // macOS may send a file before `setup` has run.
+        .manage(opened::Opened::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -44,6 +49,13 @@ pub fn run() {
             let theme = window::theme(controller.settings().theme);
             app.manage(controller);
             app.manage(menu::Zoom(std::sync::Mutex::new(1.0)));
+
+            opened::from_launch(app.handle(), &data_dir);
+            #[cfg(target_os = "linux")]
+            if let Ok(data) = app.path().data_dir() {
+                let identifier = app.config().identifier.clone();
+                std::thread::spawn(move || shell::register_appimage(&data, &identifier));
+            }
 
             updater::start(app.handle());
 
@@ -68,7 +80,7 @@ pub fn run() {
                 .on_new_window(|url, _| {
                     // External links (About) open in the browser; the app never opens a window.
                     if url.scheme() == "https" {
-                        let _ = opener::open_browser(url.as_str());
+                        shell::open_browser(url.as_str());
                     }
                     tauri::webview::NewWindowResponse::Deny
                 })
@@ -89,12 +101,15 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building RemoteSSH");
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
+    app.run(|app, event| match event {
+        RunEvent::Exit => {
             shutdown(app);
             // An update put off with Later is installed now (after the queue was saved).
             updater::on_exit(app);
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => opened::from_urls(app, urls),
+        _ => {}
     });
 }
 

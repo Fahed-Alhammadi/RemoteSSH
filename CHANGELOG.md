@@ -3,6 +3,24 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## 3.1.2 (2026-12-31)
+
+**Security fixes for Linux, a double click on a `.remotessh` file imports it, and interrupted SFTP uploads can no longer
+leave a damaged file.**
+
+- **Linux, security:** the libraries that talk to the desktop (D-Bus) are updated to zbus 5.19.2 and zvariant 5.15.2.
+  Before, another program running as the same user could cut RemoteSSH off from the desktop or make it use a lot of
+  memory (RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0741). Affected: 3.1.1 and older on Linux.
+- **Opening a site list:** double-click a `.remotessh` file and RemoteSSH says what it holds and asks before it imports
+  it. The AppImage now registers the file type too, at its first start.
+- **SFTP uploads:** when an upload was cut off, a server that writes out of order could leave a gap near the end of the
+  file, which stayed after resuming. The last 4 MiB are now sent again, also when the size looks complete.
+- **Linux AppImage:** programs that RemoteSSH opens (View/Edit, links) no longer get the AppImage's own libraries, which
+  could keep them from starting.
+- **FTP:** very large folder listings are read while they arrive and need much less memory.
+- **FTPS:** when an encrypted connection fails, the activity log says why in plain words.
+- **macOS:** the question about your local network says what RemoteSSH needs it for.
+
 ## 3.1.1 (2026-12-29)
 
 **A new look, and a long list of fixes. On Windows in a virtual machine, RemoteSSH no longer closes by itself when it

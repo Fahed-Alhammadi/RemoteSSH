@@ -36,7 +36,7 @@ impl<R: tauri::Runtime> Raise for WebviewWindow<R> {
 }
 
 /// A second launch (another click, or opening a `.remotessh` file) brings the running window
-/// forward and then exits. Its arguments are ignored, as in the Electron app.
+/// forward and then exits; a file it was started with goes to `opened`.
 pub fn raise(window: Option<&impl Raise>) {
     if let Some(w) = window {
         w.unminimize();

@@ -22,7 +22,7 @@ it; [How RemoteSSH keeps you safe](guides/security.md) has the security details.
 | **SSH terminal** | For SFTP sites, the Terminal tab opens a shell on its own connection, in the folder you are viewing. *Open Terminal Here* on a remote folder; drag a file in to type its path. Copy and paste with ⌘C / ⌘V on a Mac, Ctrl+Shift+C / Ctrl+Shift+V on Windows and Linux. |
 | **Workspace** | The activity log, the transfer queue and the terminal share one resizable panel below the panes. Drag its top edge to resize it or flick it down to collapse it; the terminal can be maximized. |
 | **Appearance** | Light, dark, or follow the system, with a switch in the sidebar. The sidebar shrinks to initials. Follows the system's reduce motion, reduce transparency and increase contrast settings. |
-| **Import and export** | *File → Export Sites…* writes a `.remotessh` file that *File → Import from RemoteSSH…* reads on any system. Passwords are included only if you choose. |
+| **Import and export** | *File → Export Sites…* writes a `.remotessh` file that a double click or *File → Import from RemoteSSH…* reads on any system. Passwords are included only if you choose. |
 | **Updates** | Checks once a day, downloads in the background, installs on restart. Signed with Ed25519. A switch in Settings turns it off. |
 | **About** | Links to help, feedback, the website, the source and the release notes of the installed version; the MIT license and the licenses of every library, readable offline. |
 
@@ -52,8 +52,6 @@ On a Mac use ⌘ where this table says Ctrl. When the terminal has the focus, ke
   Ed25519 signature.
 - **No way back to older data.** 3.0 on the Mac and 2.0 on Windows and Linux start with an empty site list. Export
   from the old version first, then import (see [Installing and updating](guides/install.md)).
-- **Opening a `.remotessh` file** by double-clicking it starts the app but does not import it. Use
-  *File → Import from RemoteSSH…*. The AppImage does not register the file type at all.
 - **Linux without a keyring** does not save passwords.
 - **The terminal** is for SFTP sites only.
 - **Paste from the terminal's right-click menu on a Mac** shows a small *Paste* button from macOS that you click once

@@ -27,8 +27,8 @@ use crate::terminal::{ShellHost, Terminals};
 use crate::transfers::{chmod_entries, source_url, TransferHost, TransferManager};
 use crate::types::{
     AppSettings, ConnectResult, ConnectionInfo, ConnectionState, FileEntry, FtpEncryption,
-    LocalListing, LogKind, LogonType, PromptRequest, QueueUpdate, RemoteListing, ServerProtocol,
-    Site, SitesState, SitesUpdate, ThemeMode, TransferDirection, TransferItem,
+    LocalListing, LogKind, LogonType, OpenedSites, PromptRequest, QueueUpdate, RemoteListing,
+    ServerProtocol, Site, SitesState, SitesUpdate, ThemeMode, TransferDirection, TransferItem,
 };
 use crate::util::{permissions, remote_path, Platform};
 use async_trait::async_trait;
@@ -53,6 +53,7 @@ pub mod events {
     pub const SITES: &str = "event:sites";
     pub const REFRESH: &str = "event:refresh";
     pub const TERMINAL: &str = "event:terminal";
+    pub const OPENED: &str = "event:opened";
 }
 
 /// The window side of the app.
@@ -822,6 +823,24 @@ impl Controller {
             return Ok(None);
         };
         self.import_file(file).await.map(Some)
+    }
+
+    /// What a `.remotessh` file holds, for the question before it is imported.
+    pub async fn inspect_file(&self, file: PathBuf) -> CmdResult<OpenedSites> {
+        let name = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let read = blocking(move || std::fs::read_to_string(file)).await?;
+        let (sites, passwords) = read
+            .map_err(|e| e.to_string())
+            .and_then(|text| archive::decode(&text).map_err(|e| e.to_string()))
+            .map_err(|e| format!("{name}: {e}"))?;
+        Ok(OpenedSites {
+            file: name,
+            sites: sites.len(),
+            passwords: !passwords.is_empty(),
+        })
     }
 
     /// Merges the sites of a `.remotessh` file into the site list.
@@ -1949,6 +1968,23 @@ mod tests {
         }
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("\"secret\""));
+
+        let seen = t.c.inspect_file(file.clone()).await.unwrap();
+        assert_eq!(
+            to_value(seen),
+            json!({"file": "out.remotessh", "sites": 1, "passwords": true})
+        );
+        assert_eq!(
+            t.c.get_sites().await.unwrap().sites.len(),
+            1,
+            "only looked at"
+        );
+        let bad = t._dir.path().join("bad.remotessh");
+        std::fs::write(&bad, "{}").unwrap();
+        assert_eq!(
+            t.c.inspect_file(bad).await.unwrap_err(),
+            "bad.remotessh: This file is not a RemoteSSH site export."
+        );
 
         let state = t.c.import_file(file).await.unwrap();
         assert_eq!(state.sites.len(), 2);

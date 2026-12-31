@@ -53,6 +53,7 @@ sudo apt install ./RemoteSSH_x.y.z_amd64.deb
 It needs `libwebkit2gtk-4.1-0` and `libsecret-1-0`, which apt installs with it. It also registers `.remotessh` files.
 
 **AppImage (other distributions):** make it executable and run it. It brings its own libraries, so it is larger.
+At its first start it registers `.remotessh` files for your user, so that a double click opens them.
 
 ```bash
 chmod +x RemoteSSH_x.y.z_amd64.AppImage
@@ -120,7 +121,9 @@ You will be asked to confirm each server's host key or certificate again.
 
 - **macOS:** move RemoteSSH from Applications to the Trash.
 - **Windows:** *Settings → Apps → RemoteSSH → Uninstall*.
-- **Linux:** `sudo apt remove remote-ssh`, or delete the AppImage.
+- **Linux:** `sudo apt remove remote-ssh`, or delete the AppImage and the two small files that made it open
+  `.remotessh` files: `~/.local/share/applications/app.remotessh.RemoteSSH.desktop` and
+  `~/.local/share/mime/packages/app.remotessh.RemoteSSH.xml`.
 
 Your sites and settings stay behind, so a new install finds them. The Windows uninstaller has a box to delete them as well. To remove them too, delete the data folder and the
 saved passwords listed in [Everyday use](everyday-use.md#where-your-data-is).

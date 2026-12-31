@@ -5,6 +5,7 @@ import type {
   LocalListing,
   LogLine,
   MenuAction,
+  OpenedSites,
   PromptEnvelope,
   RemoteListing,
   SitesState,
@@ -41,6 +42,10 @@ export interface RemoteSSHApi {
   getSites(): Promise<SitesState>
   saveSites(update: SitesUpdate): Promise<SitesState>
   importSites(): Promise<SitesState | null>
+  /** The next site list opened from the desktop (double click), waiting for an answer. */
+  openedSites(): Promise<OpenedSites | null>
+  /** Answers for the file `openedSites` named: imports it or drops it. */
+  importOpened(accept: boolean): Promise<SitesState | null>
   exportSites(): Promise<void>
   getSettings(): Promise<AppSettings>
   saveSettings(settings: AppSettings): Promise<void>
@@ -102,6 +107,8 @@ export interface RemoteSSHApi {
   onSitesChanged(cb: (state: SitesState) => void): () => void
   onRefresh(cb: (pane: 'local' | 'remote', dir: string) => void): () => void
   onTerminal(cb: (events: TerminalEvent[]) => void): () => void
+  /** A site list was opened from the desktop: ask `openedSites`. */
+  onOpened(cb: () => void): () => void
 }
 
 /** IPC channel names; invoke channels mirror the API method names. */
@@ -115,10 +122,11 @@ export const Events = {
   sites: 'event:sites',
   refresh: 'event:refresh',
   terminal: 'event:terminal',
+  opened: 'event:opened',
 } as const
 
 export const invokeMethods = [
-  'homeDir', 'getSites', 'saveSites', 'importSites', 'exportSites', 'getSettings', 'saveSettings',
+  'homeDir', 'getSites', 'saveSites', 'importSites', 'openedSites', 'importOpened', 'exportSites', 'getSettings', 'saveSettings',
   'chooseKeyFile', 'chooseFolder', 'connect', 'quickConnect', 'reconnect', 'disconnect',
   'listRemote', 'remoteMkdir', 'remoteRename', 'remoteDelete', 'remoteChmod', 'rawCommand', 'viewEdit',
   'listLocal', 'localMkdir', 'localRename', 'localTrash', 'localOpen', 'localReveal',

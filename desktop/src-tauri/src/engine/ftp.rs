@@ -71,8 +71,10 @@ const MAX_REPLY_BYTES: usize = 1024 * 1024;
 /// stops a server that streams replies nobody asked for.
 const REPLY_QUEUE: usize = 32;
 const CHUNK: usize = 64 * 1024;
-/// Most bytes of one LIST/MLSD data stream (far beyond any real folder's listing).
+/// Most bytes read of one LIST/MLSD data stream, so that one that never ends stops. They are not kept.
 const MAX_LIST_BYTES: usize = 512 * 1024 * 1024;
+/// Most text (names, owners, groups) kept of one listing: a million entries with 128 bytes each.
+const MAX_LIST_TEXT: usize = 128 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------------------------
 // Certificates
@@ -87,8 +89,6 @@ pub struct SeenCertificate {
     /// Why normal verification (system roots, name, dates) failed, as a plain sentence for the
     /// prompt; `None` when it passed.
     pub error: Option<String>,
-    /// The verifier's own error (`CaUsedAsEndEntity`...), for the activity log only.
-    pub error_detail: Option<String>,
 }
 
 enum Mode {
@@ -306,7 +306,6 @@ impl ServerCertVerifier for PinningVerifier {
                         .as_ref()
                         .err()
                         .map(|e| describe_verify_error(e, &host)),
-                    error_detail: result.err().map(|e| format!("{e:?}")),
                 });
                 Ok(ServerCertVerified::assertion())
             }
@@ -461,7 +460,38 @@ fn reply_error(reply: &Reply) -> SessionError {
     }
 }
 
+/// TLS failures in plain words: rustls' own text ("received fatal alert: HandshakeFailure") says little to a user.
+fn describe_tls_error(e: &rustls::Error) -> &'static str {
+    use rustls::{AlertDescription as A, Error as E};
+    const NOTHING_IN_COMMON: &str =
+        "The server and RemoteSSH have no secure encryption method in common. RemoteSSH needs TLS 1.2 or newer.";
+    match e {
+        E::PeerIncompatible(_)
+        | E::AlertReceived(A::HandshakeFailure | A::ProtocolVersion | A::InsufficientSecurity) => {
+            NOTHING_IN_COMMON
+        }
+        E::AlertReceived(A::CertificateRequired) => {
+            "The server asks for a client certificate, which RemoteSSH does not support."
+        }
+        E::AlertReceived(_) => "The server ended the encrypted connection.",
+        E::InvalidCertificate(_) => "The server's certificate could not be checked.",
+        E::InvalidMessage(_)
+        | E::InappropriateMessage { .. }
+        | E::InappropriateHandshakeMessage { .. } => {
+            "The server did not answer with valid TLS. Check the port and the encryption setting of the site."
+        }
+        E::DecryptError => "The encrypted connection was damaged on the way.",
+        _ => "The encrypted connection (TLS) failed.",
+    }
+}
+
 fn io_error(e: io::Error) -> SessionError {
+    if let Some(tls) = e
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+    {
+        return SessionError::Transient(describe_tls_error(tls).into());
+    }
     match e.kind() {
         io::ErrorKind::UnexpectedEof
         | io::ErrorKind::ConnectionReset
@@ -554,39 +584,89 @@ async fn read_reply<R: AsyncBufRead + Unpin>(r: &mut R) -> io::Result<Reply> {
     })
 }
 
-/// Adds a chunk of a listing's data stream, refusing to go past `max` bytes.
-fn append_listing(bytes: &mut Vec<u8>, chunk: &[u8], max: usize) -> Result<()> {
-    if bytes.len().saturating_add(chunk.len()) > max {
-        return Err(SessionError::Permanent(format!(
-            "The folder listing is too large (more than {} MiB); it cannot be shown.",
-            max / (1024 * 1024)
-        )));
-    }
-    bytes.extend_from_slice(chunk);
-    Ok(())
+/// Reads a listing line by line while it arrives, so only its entries are kept in memory ("." and ".."
+/// left out). A server cannot make it grow without limit: the length of a line, the number of entries,
+/// their text and the bytes received are capped.
+struct ListingReader {
+    mlsd: bool,
+    now: i64,
+    max_entries: usize,
+    max_text: usize,
+    line: Vec<u8>,
+    entries: Vec<FileEntry>,
+    text: usize,
+    received: usize,
 }
 
-/// A listing's lines as entries ("." and ".." left out), at most `max` of them.
-fn parse_listing(bytes: &[u8], mlsd: bool, now: i64, max: usize) -> Result<Vec<FileEntry>> {
-    let mut entries = Vec::new();
-    for line in bytes.split(|b| *b == b'\n') {
-        let line = String::from_utf8_lossy(line.strip_suffix(b"\r").unwrap_or(line));
-        let entry = if mlsd {
-            parse_mlsd(&line)
-        } else {
-            parse_unix_list(&line, now)
-        };
-        match entry {
-            Some(e) if e.name != "." && e.name != ".." => {
-                if entries.len() >= max {
-                    return Err(too_many_entries());
-                }
-                entries.push(e);
-            }
-            _ => {}
+impl ListingReader {
+    fn new(mlsd: bool, now: i64) -> Self {
+        Self {
+            mlsd,
+            now,
+            max_entries: MAX_LIST_ENTRIES,
+            max_text: MAX_LIST_TEXT,
+            line: Vec::new(),
+            entries: Vec::new(),
+            text: 0,
+            received: 0,
         }
     }
-    Ok(entries)
+
+    fn push(&mut self, chunk: &[u8]) -> Result<()> {
+        self.received = self.received.saturating_add(chunk.len());
+        if self.received > MAX_LIST_BYTES {
+            return Err(listing_too_large());
+        }
+        let mut rest = chunk;
+        while let Some(end) = rest.iter().position(|b| *b == b'\n') {
+            self.extend_line(&rest[..end])?;
+            self.end_line()?;
+            rest = &rest[end + 1..];
+        }
+        self.extend_line(rest)
+    }
+
+    /// The entries, with a last line that had no line break.
+    fn finish(mut self) -> Result<Vec<FileEntry>> {
+        self.end_line()?;
+        Ok(self.entries)
+    }
+
+    fn extend_line(&mut self, part: &[u8]) -> Result<()> {
+        if self.line.len() + part.len() > MAX_LINE {
+            return Err(SessionError::Permanent(
+                "The server sent a line that is too long in the folder listing.".into(),
+            ));
+        }
+        self.line.extend_from_slice(part);
+        Ok(())
+    }
+
+    fn end_line(&mut self) -> Result<()> {
+        let line = self.line.strip_suffix(b"\r").unwrap_or(&self.line);
+        let line = String::from_utf8_lossy(line);
+        let entry = if self.mlsd {
+            parse_mlsd(&line)
+        } else {
+            parse_unix_list(&line, self.now)
+        };
+        if let Some(e) = entry.filter(|e| e.name != "." && e.name != "..") {
+            if self.entries.len() >= self.max_entries {
+                return Err(too_many_entries());
+            }
+            self.text += e.name.len() + e.owner.len() + e.group.len();
+            if self.text > self.max_text {
+                return Err(listing_too_large());
+            }
+            self.entries.push(e);
+        }
+        self.line.clear();
+        Ok(())
+    }
+}
+
+fn listing_too_large() -> SessionError {
+    SessionError::Permanent("The folder listing is too large; it cannot be shown.".into())
 }
 
 /// "229 Entering Extended Passive Mode (|||6446|)" → 6446.
@@ -779,8 +859,7 @@ async fn verify_certificate(ctx: &SessionContext, tls: &Tls) -> Result<[u8; 32]>
     };
     let site = &ctx.site;
     let port = effective_port(site);
-    if let Some(detail) = &seen.error_detail {
-        // The prompt says it in plain words; the verifier's own name stays in the log.
+    if let Some(detail) = &seen.error {
         (ctx.log)(
             LogKind::Status,
             format!("Certificate check for {}:{port}: {detail}", site.host),
@@ -1333,14 +1412,14 @@ impl FtpSession {
                 }
                 Err(e) => return Err(e),
             };
-            let mut bytes = Vec::new();
+            let mut listing = ListingReader::new(self.mlsd, now);
             let mut buf = vec![0u8; CHUNK];
             loop {
                 let n = self.read_data(&mut data, &mut buf).await?;
                 if n == 0 {
                     break;
                 }
-                if let Err(e) = append_listing(&mut bytes, &buf[..n], MAX_LIST_BYTES) {
+                if let Err(e) = listing.push(&buf[..n]) {
                     // The server is still sending and its final reply would come out of step.
                     self.shut();
                     return Err(e);
@@ -1351,7 +1430,7 @@ impl FtpSession {
             if *mode != LIST_UNKNOWN {
                 self.list_mode.store(*mode, Ordering::SeqCst);
             }
-            return parse_listing(&bytes, self.mlsd, now, MAX_LIST_ENTRIES);
+            return listing.finish();
         }
         Err(last_error.unwrap_or_else(closed_error))
     }
@@ -1873,7 +1952,6 @@ mod tests {
             fingerprint,
             sha256,
             error: error.map(str::to_owned),
-            error_detail: None,
         }
     }
 
@@ -2023,27 +2101,92 @@ mod tests {
         assert!(read_reply(&mut bad).await.is_err());
     }
 
-    #[test]
-    fn listings_stop_at_the_byte_and_entry_caps() {
-        let mut bytes = Vec::new();
-        append_listing(&mut bytes, b"0123456789", 16).unwrap();
-        let err = append_listing(&mut bytes, b"0123456789", 16).unwrap_err();
-        assert!(err.is_permanent());
-        assert!(err.to_string().contains("too large"), "{err}");
-        assert!(bytes.len() <= 16);
+    fn read_listing(chunks: &[&[u8]], set: impl Fn(&mut ListingReader)) -> Result<Vec<FileEntry>> {
+        let mut r = ListingReader::new(true, 0);
+        set(&mut r);
+        for c in chunks {
+            r.push(c)?;
+        }
+        r.finish()
+    }
 
-        let listing = b"type=file; a\r\ntype=cdir; .\r\ntype=file; b\r\ntype=file; c\r\n";
-        assert_eq!(parse_listing(listing, true, 0, 3).unwrap().len(), 3);
-        let err = parse_listing(listing, true, 0, 2).unwrap_err();
-        assert!(err.to_string().contains("too large to list"), "{err}");
-        // Twenty thousand entries stay well inside the caps and parse quickly.
+    #[test]
+    fn listings_are_read_line_by_line_however_they_arrive() {
+        let listing = b"type=file; a\r\ntype=cdir; .\r\ntype=file; \xc3\xa9t\xc3\xa9\ntype=dir; c";
+        let whole = read_listing(&[listing], |_| {}).unwrap();
+        let names: Vec<&str> = whole.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["a", "\u{e9}t\u{e9}", "c"]);
+        // One byte at a time: a line break or a letter may be cut anywhere.
+        let bytes: Vec<&[u8]> = listing.chunks(1).collect();
+        assert_eq!(read_listing(&bytes, |_| {}).unwrap(), whole);
+        assert!(read_listing(&[], |_| {}).unwrap().is_empty());
+    }
+
+    #[test]
+    fn listings_stop_at_every_cap() {
+        let listing: &[u8] = b"type=file; aaaa\r\ntype=file; bbbb\r\ntype=file; cccc\r\n";
+        assert_eq!(
+            read_listing(&[listing], |r| r.max_entries = 3)
+                .unwrap()
+                .len(),
+            3
+        );
+        let too_many = read_listing(&[listing], |r| r.max_entries = 2).unwrap_err();
+        assert!(
+            too_many.to_string().contains("too large to list"),
+            "{too_many}"
+        );
+        let too_much = read_listing(&[listing], |r| r.max_text = 11).unwrap_err();
+        assert!(too_much.is_permanent() && too_much.to_string().contains("too large"));
+        // Bytes received count also when no line is an entry.
+        let endless = read_listing(&[b"x\r\n"], |r| r.received = MAX_LIST_BYTES).unwrap_err();
+        assert!(endless.is_permanent());
+        // A line without an end does not grow for ever.
+        let part = vec![b'x'; CHUNK];
+        let long = read_listing(&[&part, &part], |_| {}).unwrap_err();
+        assert!(long.to_string().contains("too long"), "{long}");
+    }
+
+    #[test]
+    fn twenty_thousand_entries_are_read_quickly() {
         let big: Vec<u8> = (0..20_000)
             .flat_map(|i| format!("type=file;size=1; f{i}\r\n").into_bytes())
             .collect();
         let start = std::time::Instant::now();
-        let parsed = parse_listing(&big, true, 0, MAX_LIST_ENTRIES).unwrap();
-        assert_eq!(parsed.len(), 20_000);
+        let chunks: Vec<&[u8]> = big.chunks(CHUNK).collect();
+        assert_eq!(read_listing(&chunks, |_| {}).unwrap().len(), 20_000);
         assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn tls_errors_read_as_plain_sentences() {
+        use rustls::{AlertDescription as A, Error as E, InvalidMessage, PeerIncompatible};
+        for (error, text) in [
+            (E::AlertReceived(A::HandshakeFailure), "TLS 1.2 or newer"),
+            (E::AlertReceived(A::ProtocolVersion), "TLS 1.2 or newer"),
+            (
+                E::PeerIncompatible(PeerIncompatible::ServerDoesNotSupportTls12Or13),
+                "TLS 1.2 or newer",
+            ),
+            (
+                E::AlertReceived(A::CertificateRequired),
+                "client certificate",
+            ),
+            (E::AlertReceived(A::InternalError), "ended the encrypted"),
+            (
+                E::InvalidMessage(InvalidMessage::InvalidContentType),
+                "encryption setting",
+            ),
+            (E::General("odd".into()), "(TLS) failed"),
+        ] {
+            let raw = error.to_string();
+            let got = io_error(io::Error::new(io::ErrorKind::InvalidData, error));
+            assert!(got.to_string().contains(text), "{raw}: {got}");
+            assert!(!got.to_string().contains(&raw), "{got}");
+            assert!(!got.is_permanent(), "a retry may still help");
+        }
+        let other = io_error(io::Error::new(io::ErrorKind::TimedOut, "slow"));
+        assert_eq!(other.to_string(), "slow");
     }
 
     #[tokio::test]

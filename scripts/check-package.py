@@ -4,7 +4,8 @@
   check-package.py --new DIR --old DIR --version X.Y.Z --out DIR
 
 The version before (--old) is installed and given a site list first; the new one (--new) goes over it and must start,
-report its version and still have the sites. On Linux the AppImage is opened too. Pictures of the screen go to --out.
+report its version and still have the sites. On Linux the AppImage is opened too. Then a site list is opened the way a
+double click does it, and imported (on the Mac only the picture shows the question). Pictures go to --out.
 Never run it on a computer someone uses: it replaces the installed RemoteSSH and its data. Needs CI=true."""
 import argparse, glob, json, os, platform, plistlib, subprocess, sys, time
 
@@ -61,20 +62,57 @@ def window(pid):
     return True
 
 
-def picture(path):
+# The window draws itself (2 = also what the graphics card draws), so nothing on top of it is in the picture: Windows'
+# own welcome screen covers the desktop of the Arm runner.
+WINDOW_PICTURE = """
+Add-Type -A System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System; using System.Drawing; using System.Runtime.InteropServices;
+public static class Shot {
+  [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Rt, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+  public static void Save(IntPtr h, string path) {
+    R r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.Rt - r.L, r.B - r.T)) {
+      using (var g = Graphics.FromImage(b)) { var dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc); }
+      b.Save(path);
+    }
+  }
+}
+'@
+[Shot]::Save((Get-Process -Id PID).MainWindowHandle, 'PATH')
+"""
+
+
+def picture(path, pid):
     if SYSTEM == 'Windows':
-        run('powershell', '-NoProfile', '-Command',
-            'Add-Type -A System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;'
-            '$i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);'
-            f"$i.Save('{path}')")
+        run('powershell', '-NoProfile', '-Command', WINDOW_PICTURE.replace('PID', str(pid)).replace('PATH', path))
     elif SYSTEM == 'Linux':
         run('import', '-window', 'root', path)
     else:
         run('screencapture', '-x', path)
 
 
-def open_app(name, program, out, env=None):
-    """Starts the program and looks at it for a while: it must stay open and show its window."""
+def double_click(file):
+    """Opens the file with the program the system has registered for it."""
+    if SYSTEM == 'Windows':
+        os.startfile(file)
+    else:
+        run('xdg-open' if SYSTEM == 'Linux' else 'open', file)
+
+
+def press_enter(pid):
+    if SYSTEM == 'Windows':
+        run('powershell', '-NoProfile', '-Command',
+            f'$s=New-Object -ComObject WScript.Shell; [void]$s.AppActivate({pid}); Start-Sleep 1; $s.SendKeys("{{ENTER}}")')
+    elif SYSTEM == 'Linux':
+        run('xdotool', 'search', '--onlyvisible', '--name', '^RemoteSSH$', 'windowfocus', '--sync', 'key', 'Return')
+
+
+def open_app(name, program, out, env=None, file=None):
+    """Starts the program and looks at it for a while: it must stay open and show its window. `file` is then opened
+    from the desktop, and the question about it is answered with Enter."""
     log = open(os.path.join(out, f'{name}.log'), 'w')
     p = subprocess.Popen([program], stdout=log, stderr=log, env={**os.environ, **(env or {})})
     try:
@@ -83,7 +121,14 @@ def open_app(name, program, out, env=None):
             time.sleep(1)
         time.sleep(12)  # the page itself, on a slow runner
         shown = p.poll() is None and window(p.pid)
-        picture(os.path.abspath(os.path.join(out, f'{name}.png')))
+        if shown and file:
+            double_click(file)
+            time.sleep(8)
+        if shown:
+            picture(os.path.abspath(os.path.join(out, f'{name}.png')), p.pid)
+        if shown and file:
+            press_enter(p.pid)
+            time.sleep(5)
     finally:
         p.kill()
         p.wait()
@@ -121,6 +166,17 @@ def main():
     if names() != before or len(before) != 5:
         sys.exit(f'::error::the sites changed with the update: {before} -> {names()}')
     print('installed:', version, 'with its', len(before), 'sites')
+
+    file = os.path.abspath(os.path.join(a.out, 'one site.remotessh'))
+    site = {'id': '5E1D7C2A-0000-4000-8000-0000000000AA', 'name': 'Opened site', 'host': 'new.example.com', 'user': 'alex',
+            'serverProtocol': 'sftp', 'encryption': 'explicitIfAvailable', 'logonType': 'normal'}
+    with open(file, 'w', encoding='utf-8') as f:
+        json.dump({'format': 'remotessh.sites', 'version': 1, 'exportedAt': '2026-12-31T12:00:00Z', 'sites': [site]}, f)
+    open_app('double-click', program, a.out, file=file)
+    want = before if SYSTEM == 'Darwin' else before + ['Opened site']
+    if names() != want:
+        sys.exit(f'::error::opening a site list: {want} expected, the sites are {names()}')
+    print('a site list opened from the desktop', 'asks before it is imported' if SYSTEM == 'Darwin' else 'is imported')
 
 
 main()
