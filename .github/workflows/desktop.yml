@@ -16,8 +16,9 @@ on:
       - 'scripts/**'
       - 'LICENSE'
       - '.github/workflows/desktop.yml'
-      # Tools for pictures: no test runs them.
+      # Tools for pictures and for the check in release.yml: no test here runs them.
       - '!desktop/e2e/**'
+      - '!scripts/check-package.py'
       - '!scripts/linux-screenshots.sh'
       - '!scripts/make-icon.swift'
       - '!scripts/readme-pictures.mjs'
@@ -106,10 +107,10 @@ jobs:
           tool: cargo-about@0.9.3
       - run: npm ci
       - run: npm test
-      - run: npx tsc --noEmit
-      # Also needed before cargo: the app embeds the built frontend (dist/).
+      # Type check and build. Needed before cargo: the app embeds the built frontend (dist/).
       - run: npm run build
-      - run: cargo fmt --check
+      - run: cargo fmt --check # the same answer on every system
+        if: runner.os == 'Linux'
         working-directory: desktop/src-tauri
       - run: cargo clippy --all-targets --locked -- -D warnings
         working-directory: desktop/src-tauri
@@ -147,12 +148,9 @@ jobs:
       - name: Fetch the advisory database
         run: git clone --depth 1 https://github.com/rustsec/advisory-db.git ~/.cargo/advisory-db
       # Fails on vulnerabilities only; "unmaintained" warnings are printed but do not fail.
-      # One exception, zbus 5 (Linux): any program of the same user can cut RemoteSSH off from D-Bus; then a second
-      # start no longer raises the open window. Fixed in zbus 6.9, which `opener` and `tauri-plugin-single-instance`
-      # do not use yet. Remove it when they do (tauri-apps/plugins-workspace issue 3716).
       - name: cargo audit
         id: cargo
-        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock --ignore RUSTSEC-2026-0724
+        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock
       - name: npm audit (runtime dependencies)
         id: npm
         if: always()
