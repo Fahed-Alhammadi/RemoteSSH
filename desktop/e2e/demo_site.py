@@ -1,4 +1,4 @@
-"""Writes the neutral sample website used for screenshots and end-to-end runs.
+"""Writes the neutral sample website used for screenshots.
 Usage: python demo_site.py <dir> remote|local"""
 import os, sys, time
 from datetime import datetime
