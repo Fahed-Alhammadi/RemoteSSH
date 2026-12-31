@@ -144,7 +144,7 @@ see [Installing and updating](docs/guides/install.md#updating-to-30-on-macos).
 ## Backup and restore
 
 *File → Export Sites…* writes your sites to a `.remotessh` file, with passwords only if you choose.
-*File → Import from RemoteSSH…* reads it on any system. [Everyday use](docs/guides/everyday-use.md#where-your-data-is)
+A double click on it, or *File → Import from RemoteSSH…*, reads it on any system. [Everyday use](docs/guides/everyday-use.md#where-your-data-is)
 lists where everything else is kept.
 
 ## Documentation
