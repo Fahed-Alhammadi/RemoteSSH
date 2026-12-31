@@ -148,12 +148,9 @@ jobs:
       - name: Fetch the advisory database
         run: git clone --depth 1 https://github.com/rustsec/advisory-db.git ~/.cargo/advisory-db
       # Fails on vulnerabilities only; "unmaintained" warnings are printed but do not fail.
-      # One exception, zbus 5 (Linux): any program of the same user can cut RemoteSSH off from D-Bus; then a second
-      # start no longer raises the open window. Fixed in zbus 6.9, which `opener` and `tauri-plugin-single-instance`
-      # do not use yet. Remove it when they do (tauri-apps/plugins-workspace issue 3716).
       - name: cargo audit
         id: cargo
-        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock --ignore RUSTSEC-2026-0724
+        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock
       - name: npm audit (runtime dependencies)
         id: npm
         if: always()
