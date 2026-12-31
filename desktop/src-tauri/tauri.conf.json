@@ -58,6 +58,7 @@
     "linux": {
       "deb": {
         "depends": ["libsecret-1-0"],
+        "recommends": ["desktop-file-utils", "shared-mime-info"],
         "files": {
           "/usr/share/mime/packages/remotessh.xml": "linux/remotessh-mime.xml"
         }

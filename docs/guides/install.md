@@ -50,7 +50,8 @@ is the real one, compare its checksum first (see below).
 sudo apt install ./RemoteSSH_x.y.z_amd64.deb
 ```
 
-It needs `libwebkit2gtk-4.1-0` and `libsecret-1-0`, which apt installs with it. It also registers `.remotessh` files.
+It needs `libwebkit2gtk-4.1-0` and `libsecret-1-0`, which apt installs with it. It also registers `.remotessh` files; for that apt installs
+`desktop-file-utils` and `shared-mime-info` if they are missing.
 
 **AppImage (other distributions):** make it executable and run it. It brings its own libraries, so it is larger.
 At its first start it registers `.remotessh` files for your user, so that a double click opens them.
