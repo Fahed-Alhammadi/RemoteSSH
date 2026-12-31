@@ -48,13 +48,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # to compare with earlier commits
-      # The paths are the ones that start desktop.yml.
+      # "The same files" are the paths that start desktop.yml.
       - if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          scripts/ci-proof.sh release desktop.yml desktop scripts LICENSE .github/workflows/desktop.yml
-          ':!desktop/e2e' ':!scripts/check-package.py' ':!scripts/linux-screenshots.sh' ':!scripts/make-icon.swift' ':!scripts/readme-pictures.mjs'
+        run: scripts/ci-proof.sh release desktop.yml
 
   desktop:
     name: Build ${{ matrix.name }}
