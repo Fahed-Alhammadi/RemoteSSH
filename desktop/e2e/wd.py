@@ -1,4 +1,4 @@
-"""Tiny W3C WebDriver client (stdlib only) for driving RemoteSSH through WebKitWebDriver or tauri-driver.
+"""Tiny W3C WebDriver client (stdlib only) for driving RemoteSSH through WebKitWebDriver.
 The session id is kept in a file so separate invocations can continue the same session."""
 import base64, json, os, sys, time, urllib.error, urllib.request
 
