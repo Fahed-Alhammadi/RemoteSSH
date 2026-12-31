@@ -3,7 +3,8 @@ name: Release
 # Push a tag like v2.1.0 to build every platform and make one draft release with all the packages. The draft is published
 # by hand once its files were looked at: gh release edit vX.Y.Z --draft=false --latest. Never build or upload them again.
 # The app versions come from the tag. There is no draft if any job fails.
-# - tested: on a tag, stops everything unless desktop.yml passed with the same files (scripts/ci-proof.sh).
+# - tested: on a tag, stops everything unless desktop.yml passed with the same files (scripts/ci-proof.sh). So no test
+#   runs again here; a manual run does not ask.
 # - desktop: builds the Tauri app (desktop/) for Windows x64 + arm64 (NSIS, per user) and Linux x64 + arm64
 #   (AppImage, .deb, built on Ubuntu 22.04). No secrets and no environment: build scripts, proc-macros and npm
 #   build tools run here, so the update key is never present.
@@ -54,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           scripts/ci-proof.sh release desktop.yml desktop scripts LICENSE .github/workflows/desktop.yml
-          ':!desktop/e2e' ':!scripts/linux-screenshots.sh' ':!scripts/make-icon.swift' ':!scripts/readme-pictures.mjs'
+          ':!desktop/e2e' ':!scripts/check-package.py' ':!scripts/linux-screenshots.sh' ':!scripts/make-icon.swift' ':!scripts/readme-pictures.mjs'
 
   desktop:
     name: Build ${{ matrix.name }}
@@ -102,7 +103,6 @@ jobs:
         with:
           tool: cargo-about@0.9.3
       - run: npm ci
-      - run: npm test
       # The version comes from the tag (v2.1.0 -> 2.1.0); a manual run builds the version in package.json.
       - name: Set the version
         env:
@@ -465,7 +465,6 @@ jobs:
         with:
           tool: cargo-about@0.9.3
       - run: npm ci
-      - run: npm test
       # Same as the desktop job; perl instead of GNU sed's 0,/re/ (BSD sed has no such address).
       - name: Set the version
         env:
