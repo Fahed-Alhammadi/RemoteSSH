@@ -6,15 +6,20 @@ name: Desktop
 #   on Ubuntu and macOS also the live SFTP/FTP/FTPES tests against throwaway local servers (scripts/test-servers.sh).
 # - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly; the weekly run opens one
 #   issue when it finds an advisory.
-# - plan: after a merge, nothing runs again when the pull request already passed with exactly the same files.
-# release.yml asks for a passed run with the same files; its list of paths (job tested) must match the one below.
+# - plan: after a merge, nothing runs again when the pull request already passed with the same files. "The same files" are
+#   the ones in the list of paths below: a change of only the website or a text in between does not matter.
+# release.yml asks for a passed run with the same files. scripts/ci-proof.sh reads the list from here for both, so everything
+# that the build and the tests read must be in it. Exclusions come last.
 on:
   push:
     branches: [main]
     paths: &code
       - 'desktop/**'
       - 'scripts/**'
+      # The app icon in the window (desktop/vite.config.mts).
+      - 'assets/**'
       - 'LICENSE'
+      - '.gitattributes'
       - '.github/workflows/desktop.yml'
       # Tools for pictures and for the check in release.yml: no test here runs them.
       - '!desktop/e2e/**'
