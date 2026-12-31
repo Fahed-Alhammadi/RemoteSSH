@@ -761,7 +761,13 @@ mod fake {
         pub hold_shell: bool,
         /// What the SFTP server lists for any folder.
         pub names: Arc<Vec<Vec<u8>>>,
+        /// Never confirms the first block written, as a server that writes out of order may do late.
+        pub stall_first_write: bool,
+        /// Where each block written starts and ends.
+        pub writes: Writes,
     }
+
+    pub type Writes = Arc<Mutex<Vec<(u64, u64)>>>;
 
     pub struct Server {
         script: Script,
@@ -794,10 +800,11 @@ mod fake {
     /// names): every folder lists `names` in batches of 100, nothing else exists.
     async fn serve_sftp(
         mut stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-        names: Arc<Vec<Vec<u8>>>,
+        script: Script,
         server: russh::server::Handle,
     ) -> std::io::Result<()> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let names = script.names;
         let mut listed = 0;
         loop {
             let len = stream.read_u32().await? as usize;
@@ -854,7 +861,21 @@ mod fake {
                     put_str(&mut p, &[0u8; 64 * 1024]);
                     p
                 }
-                6 => status(id, 0),
+                6 => {
+                    let u32_at =
+                        |at: usize| u32::from_be_bytes(packet[at..at + 4].try_into().unwrap());
+                    let at = 9 + u32_at(5) as usize;
+                    let start = u64::from_be_bytes(packet[at..at + 8].try_into().unwrap());
+                    let first = {
+                        let mut writes = script.writes.lock().unwrap();
+                        writes.push((start, start + u64::from(u32_at(at + 8))));
+                        writes.len() == 1
+                    };
+                    if first && script.stall_first_write {
+                        continue;
+                    }
+                    status(id, 0)
+                }
                 4 => status(id, 0),
                 7 | 17 => status(id, 2),
                 // REMOVE: the server hangs up, as a dropped connection would.
@@ -971,7 +992,7 @@ mod fake {
                 session.channel_success(id)?;
                 tokio::spawn(serve_sftp(
                     channel.into_stream(),
-                    self.script.names.clone(),
+                    self.script.clone(),
                     session.handle(),
                 ));
             } else {
@@ -1045,6 +1066,8 @@ async fn keyboard_interactive_answers_only_the_password_prompt_itself() {
         password_method: false,
         hold_shell: false,
         names: Arc::default(),
+        stall_first_write: false,
+        writes: Default::default(),
     })
     .await;
     let c = kbd_context(port, TestPrompter::new(otp_answers), 15);
@@ -1080,6 +1103,8 @@ async fn keyboard_interactive_never_sends_the_saved_password_to_a_one_time_promp
         password_method: false,
         hold_shell: false,
         names: Arc::default(),
+        stall_first_write: false,
+        writes: Default::default(),
     })
     .await;
     let c = kbd_context(port, TestPrompter::new(otp_answers), 15);
@@ -1100,6 +1125,8 @@ async fn a_dismissed_keyboard_interactive_prompt_cancels_the_login() {
         password_method: false,
         hold_shell: false,
         names: Arc::default(),
+        stall_first_write: false,
+        writes: Default::default(),
     })
     .await;
     let c = kbd_context(
@@ -1123,6 +1150,8 @@ async fn the_connect_timeout_waits_while_a_login_prompt_is_open() {
         password_method: false,
         hold_shell: false,
         names: Arc::default(),
+        stall_first_write: false,
+        writes: Default::default(),
     })
     .await;
     let c = kbd_context(
@@ -1146,6 +1175,8 @@ async fn tries_the_saved_password_before_keyboard_interactive() {
         password_method: true,
         hold_shell: false,
         names: Arc::default(),
+        stall_first_write: false,
+        writes: Default::default(),
     })
     .await;
     let c = kbd_context(port, TestPrompter::new(otp_answers), 15);
@@ -1169,6 +1200,8 @@ async fn a_wrong_answer_is_a_permanent_login_failure() {
         password_method: false,
         hold_shell: false,
         names: Arc::default(),
+        stall_first_write: false,
+        writes: Default::default(),
     })
     .await;
     let c = kbd_context(port, TestPrompter::new(otp_answers), 15);
@@ -1238,6 +1271,8 @@ fn listing_script(names: Vec<Vec<u8>>) -> fake::Script {
         password_method: false,
         hold_shell: false,
         names: Arc::new(names),
+        stall_first_write: false,
+        writes: Default::default(),
     }
 }
 
@@ -1341,4 +1376,61 @@ async fn cancels_a_throttled_transfer_at_once() {
         );
     }
     session.close().await;
+}
+
+/// An upload never writes further than 4 MiB past a block the server has not confirmed, and a resumed one writes
+/// those last 4 MiB again: a gap that an interrupted upload left behind is always filled.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resumed_upload_covers_every_gap_an_interrupted_one_can_leave() {
+    const MIB: u64 = 1024 * 1024;
+    let dir = tempfile::tempdir().unwrap();
+    let source = random_file(dir.path(), "up.bin", 12 * MIB as usize);
+
+    let mut script = listing_script(Vec::new());
+    script.stall_first_write = true;
+    let writes = script.writes.clone();
+    let (port, _) = fake::serve(script).await;
+    let c = kbd_context(port, TestPrompter::new(otp_answers), 15);
+    let session = SftpSession::connect(c.ctx.clone()).await.unwrap();
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        stop.cancel();
+    });
+    let err = session
+        .upload(&source, "/up.bin", 0, cancel, &no_progress())
+        .await
+        .unwrap_err();
+    assert!(err.is_cancelled(), "{err:?}");
+    session.close().await;
+    let reached = writes.lock().unwrap().iter().map(|w| w.1).max().unwrap();
+    assert_eq!(
+        reached,
+        4 * MIB,
+        "written past a block that is not confirmed"
+    );
+
+    // The server says the file has 10 MiB: any gap lies in the last 4.
+    let script = listing_script(Vec::new());
+    let writes = script.writes.clone();
+    let (port, _) = fake::serve(script).await;
+    let c = kbd_context(port, TestPrompter::new(otp_answers), 15);
+    let session = SftpSession::connect(c.ctx.clone()).await.unwrap();
+    session
+        .upload(
+            &source,
+            "/up.bin",
+            10 * MIB,
+            CancellationToken::new(),
+            &no_progress(),
+        )
+        .await
+        .unwrap();
+    session.close().await;
+    let mut writes = writes.lock().unwrap().clone();
+    writes.sort_unstable();
+    assert_eq!(writes.first().unwrap().0, 6 * MIB);
+    assert_eq!(writes.last().unwrap().1, 12 * MIB);
+    assert!(writes.windows(2).all(|w| w[0].1 == w[1].0), "{writes:?}");
 }

@@ -34,6 +34,8 @@ export const api: RemoteSSHApi = {
   getSites: () => invoke('getSites'),
   saveSites: (update) => invoke('saveSites', { update }),
   importSites: () => invoke('importSites'),
+  openedSites: () => invoke('openedSites'),
+  importOpened: (accept) => invoke('importOpened', { accept }),
   exportSites: () => invoke('exportSites'),
   getSettings: () => invoke('getSettings'),
   saveSettings: (settings) => invoke('saveSettings', { settings }),
@@ -86,6 +88,7 @@ export const api: RemoteSSHApi = {
   onSitesChanged: (cb) => on(Events.sites, cb),
   onRefresh: (cb) => on<['local' | 'remote', string]>(Events.refresh, ([pane, dir]) => cb(pane, dir)),
   onTerminal: (cb) => on(Events.terminal, cb),
+  onOpened: (cb) => on(Events.opened, cb),
 }
 
 window.remotessh = api

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   Copy,
   Download,
+  FileInput,
   FilePen,
   FolderOpen,
   FolderPlus,
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react'
 import type { ConnectResult } from './shared/api'
 import { displayAddress } from './shared/site'
-import type { AppSettings, ConnectionInfo, FileEntry, LocalListing, LogLine, MenuAction, RemoteListing, SitesState } from './shared/types'
+import type { AppSettings, ConnectionInfo, FileEntry, LocalListing, LogLine, MenuAction, OpenedSites, PromptRequest, RemoteListing, SitesState } from './shared/types'
 import { errorMessage, RemotePath } from './shared/util'
 import { api } from './api'
 import { AboutDialog } from './components/AboutDialog'
@@ -44,6 +45,17 @@ import { useQueue } from './useQueue'
 
 // xterm is large, so it loads with the first terminal.
 const TerminalView = lazy(() => import('./components/TerminalView').then((m) => ({ default: m.TerminalView })))
+
+/** The question before a site list opened from the desktop is imported. */
+function importRequest({ file, sites, passwords }: OpenedSites): PromptRequest {
+  const what = `${sites} site${sites === 1 ? '' : 's'}${passwords ? ' and saved passwords' : ''}`
+  return {
+    kind: 'confirm',
+    title: 'Import sites?',
+    message: `“${file}” holds ${what}. Import only files you trust.`,
+    confirm: 'Import',
+  }
+}
 
 export function App() {
   const [sites, setSites] = useState<SitesState>({ sites: [], withPassword: [], canStorePasswords: true })
@@ -345,6 +357,34 @@ export function App() {
     }
   }
   useEffect(() => api.onMenu((a) => runMenu.current(a)), [])
+
+  // Site lists opened from the desktop, one question each. Not while a window of ours is open: the Site Manager would
+  // save its own list over the imported sites. They wait, and are asked about when it closes.
+  const askingOpened = useRef(false)
+  const askOpened = useCallback(async () => {
+    if (askingOpened.current) return
+    askingOpened.current = true
+    try {
+      // More than ever wait (`opened.rs`), so that an error can never repeat for ever.
+      for (let i = 0; i < 50; i++) {
+        try {
+          const opened = await api.openedSites()
+          if (!opened) return
+          const imported = await api.importOpened(await ask<boolean>(importRequest(opened), FileInput))
+          if (imported) setSites(imported)
+        } catch (e) {
+          fail(e)
+        }
+      }
+    } finally {
+      askingOpened.current = false
+    }
+  }, [ask, fail])
+  useEffect(() => {
+    if (dialog) return
+    void askOpened()
+    return api.onOpened(() => void askOpened())
+  }, [dialog, askOpened])
   // Menu shortcuts are handled here on Windows/Linux (a native accelerator would take Ctrl+D, Ctrl+R... from
   // the terminal), after the terminal had its chance; Ctrl+` everywhere. See `shortcuts.ts`.
   useEffect(() => {

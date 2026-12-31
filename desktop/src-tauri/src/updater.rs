@@ -471,6 +471,10 @@ mod plugin {
                 .unwrap_or_else(|e| e.into_inner())
                 .take()
                 .ok_or("No update was downloaded.")?;
+            if restart && cfg!(windows) {
+                // The installer starts the new version with this one's arguments.
+                crate::opened::note_restart(&self.app);
+            }
             // `install` verifies the bytes again before it changes anything.
             update
                 .restart_after_install(restart)
@@ -542,7 +546,7 @@ mod plugin {
         }
 
         fn open_url(&self, url: &str) {
-            let _ = opener::open_browser(url);
+            crate::shell::open_browser(url);
         }
 
         fn restart(&self) {
@@ -556,6 +560,7 @@ mod plugin {
                     &format!("The restart could not wait for this version to end: {e}"),
                 ),
             }
+            crate::opened::note_restart(&self.app);
             self.app.restart();
         }
 

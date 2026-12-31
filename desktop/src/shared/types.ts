@@ -140,6 +140,15 @@ export interface SitesState {
   canStorePasswords: boolean
 }
 
+/** A `.remotessh` file opened from the desktop, for the question before it is imported. */
+export interface OpenedSites {
+  /** Its name, without the folder. */
+  file: string
+  sites: number
+  /** Whether it also holds saved passwords. */
+  passwords: boolean
+}
+
 // Questions the main process asks the user (see `Prompter`).
 export type PromptRequest =
   | { kind: 'text'; title: string; message: string; initial: string }

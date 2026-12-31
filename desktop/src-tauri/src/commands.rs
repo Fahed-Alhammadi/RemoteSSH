@@ -25,9 +25,10 @@ macro_rules! list_commands {
 }
 
 use crate::controller::{CmdResult, Controller};
+use crate::opened::Opened;
 use crate::types::{
-    AppSettings, ConnectResult, FileEntry, LocalListing, QueueUpdate, RemoteListing, SitesState,
-    SitesUpdate,
+    AppSettings, ConnectResult, FileEntry, LocalListing, OpenedSites, QueueUpdate, RemoteListing,
+    SitesState, SitesUpdate,
 };
 use serde_json::Value;
 use tauri::State;
@@ -50,6 +51,35 @@ pub async fn saveSites(c: State<'_, Controller>, update: SitesUpdate) -> CmdResu
 #[tauri::command]
 pub async fn importSites(c: State<'_, Controller>) -> CmdResult<Option<SitesState>> {
     c.import_sites().await
+}
+
+/// The next site list opened from the desktop; one that cannot be read is dropped with its error.
+#[tauri::command]
+pub async fn openedSites(
+    c: State<'_, Controller>,
+    opened: State<'_, Opened>,
+) -> CmdResult<Option<OpenedSites>> {
+    let Some(file) = opened.first() else {
+        return Ok(None);
+    };
+    let seen = c.inspect_file(file).await;
+    if seen.is_err() {
+        opened.take();
+    }
+    seen.map(Some)
+}
+
+/// The answer to the question about `openedSites`.
+#[tauri::command]
+pub async fn importOpened(
+    c: State<'_, Controller>,
+    opened: State<'_, Opened>,
+    accept: bool,
+) -> CmdResult<Option<SitesState>> {
+    match opened.take() {
+        Some(file) if accept => c.import_file(file).await.map(Some),
+        _ => Ok(None),
+    }
 }
 
 #[tauri::command]
@@ -295,6 +325,8 @@ list_commands! {
     getSites,
     saveSites,
     importSites,
+    openedSites,
+    importOpened,
     exportSites,
     getSettings,
     saveSettings,

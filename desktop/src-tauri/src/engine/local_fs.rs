@@ -160,7 +160,7 @@ pub struct SystemShell;
 
 impl FileShell for SystemShell {
     fn open(&self, path: &Path) -> Result<()> {
-        opener::open(path).map_err(|e| SessionError::Permanent(e.to_string()))
+        crate::shell::open(path.as_os_str()).map_err(SessionError::Permanent)
     }
 
     fn reveal(&self, path: &Path) -> Result<()> {

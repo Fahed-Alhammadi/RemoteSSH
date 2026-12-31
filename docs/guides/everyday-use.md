@@ -105,7 +105,8 @@ RemoteSSH follows the system's reduce motion, reduce transparency and increase c
 are included only if you choose; keep such a file somewhere safe.
 
 An import never carries certificate trust from another computer, and sites that use plain FTP are pointed out.
-Double-clicking a `.remotessh` file starts the app but does not import it yet: use the menu.
+You can also double-click a `.remotessh` file: RemoteSSH opens, says what the file holds and asks before it imports it.
+With the AppImage this works once you have started it for the first time.
 
 This is also the backup: export your sites now and then. Known host keys and certificates are learned again on the
 next connect.

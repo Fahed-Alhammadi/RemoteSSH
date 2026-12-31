@@ -130,6 +130,8 @@ struct State {
     fresh_retry: HashSet<String>,
     /// Items that have written (part of) their target: a retry resumes it instead of asking.
     wrote_target: HashSet<String>,
+    /// Items that wrote to their target before they failed, was stopped or RemoteSSH was closed.
+    cut_off: HashSet<String>,
     /// "Apply to all" answers per direction (download, upload).
     overwrite_for_all: [Option<OverwriteChoice>; 2],
     force_overwrite: HashSet<String>,
@@ -184,6 +186,7 @@ impl State {
         self.retry_at.remove(id);
         self.fresh_retry.remove(id);
         self.wrote_target.remove(id);
+        self.cut_off.remove(id);
         self.force_overwrite.remove(id);
         self.waiting.remove(id);
         self.removed.push(id.to_owned());
@@ -583,6 +586,9 @@ impl TransferManager {
                 if st.items.get(id).map(|i| i.status) == Some(TransferStatus::Failed) {
                     st.retries.remove(id);
                     st.fresh_retry.remove(id);
+                    if st.items.get(id).is_some_and(|i| i.transferred > 0) {
+                        st.cut_off.insert(id.clone());
+                    }
                     self.inner.set(
                         &mut st,
                         id,
@@ -705,7 +711,12 @@ impl Inner {
         st.track(id, Some(before), after);
         if matches!(after, TransferStatus::Finished | TransferStatus::Failed) {
             st.force_overwrite.remove(id);
-            st.wrote_target.remove(id);
+            if st.wrote_target.remove(id) {
+                st.cut_off.insert(id.to_owned());
+            }
+            if after == TransferStatus::Finished {
+                st.cut_off.remove(id);
+            }
             st.fresh_retry.remove(id);
             if let Some(done) = st.waiting.remove(id) {
                 let error = st.items.get(id).and_then(|i| i.error.clone());
@@ -1114,7 +1125,7 @@ impl Inner {
         session: &dyn RemoteSession,
         cancel: &CancellationToken,
     ) -> Result<Option<u64>, SessionError> {
-        let (item, own_partial, forced) = {
+        let (item, own_partial, cut_off, forced) = {
             let st = self.lock();
             let Some(item) = st.items.get(id).cloned() else {
                 return Err(SessionError::cancelled());
@@ -1122,6 +1133,7 @@ impl Inner {
             (
                 item,
                 st.wrote_target.contains(id),
+                st.cut_off.contains(id),
                 st.force_overwrite.contains(id),
             )
         };
@@ -1249,6 +1261,17 @@ impl Inner {
             },
             OverwriteChoice::Resume => match (source.size, target.size) {
                 // Resume only when the target is a shorter prefix; equal size = already complete.
+                // Not for an upload that was cut off over SFTP: the server may have written its last blocks
+                // out of order and left a gap before them. `upload` writes the end again.
+                (Some(s), Some(t))
+                    if t == s
+                        && s > 0
+                        && (own_partial || cut_off)
+                        && item.direction == TransferDirection::Upload
+                        && session.site().server_protocol == ServerProtocol::Sftp =>
+                {
+                    Some(t)
+                }
                 (Some(s), Some(t)) if t == s => None,
                 (Some(s), Some(t)) if t < s => Some(t),
                 _ => Some(0),
@@ -2098,6 +2121,46 @@ mod tests {
         assert_eq!(std::fs::read(t.path("big.bin")).unwrap(), data);
         assert!(t.host.sessions.lock().unwrap()[0].is_closed());
         assert_eq!(t.host.finished.lock().unwrap().len(), 1);
+    }
+
+    /// The server has all the bytes, but may have a gap before the last ones: only an upload that was cut off
+    /// goes on, a file that was there before is left alone.
+    #[tokio::test(start_paused = true)]
+    async fn a_cut_off_upload_of_the_right_size_is_not_taken_for_complete() {
+        for (transferred, offsets) in [(700, vec![1000]), (0, vec![])] {
+            let dir = tempfile::tempdir().unwrap();
+            let local = dir.path().join("a.bin");
+            std::fs::write(&local, vec![1; 1000]).unwrap();
+            QueueStore::open(dir.path()).save_now(&[TransferItem {
+                id: "A".into(),
+                site_id: "S".into(),
+                direction: TransferDirection::Upload,
+                local_path: local.to_string_lossy().into_owned(),
+                remote_path: "/a.bin".into(),
+                size: Some(1000),
+                status: TransferStatus::Transferring,
+                transferred,
+                error: None,
+                finished_at: None,
+                speed: None,
+            }]);
+            let server = Server::default();
+            let there = vec![0; 1000];
+            server.files.lock().unwrap().insert("/a.bin".into(), there);
+            let t = setup(Opts {
+                server,
+                dir: Some(dir),
+                settings: Some(AppSettings {
+                    default_overwrite_upload: OverwriteAction::Resume,
+                    ..AppSettings::default()
+                }),
+                ..Opts::default()
+            });
+            t.manager.retry(&["A".into()]);
+            settle().await;
+            assert_eq!(t.manager.all()[0].status, TransferStatus::Finished);
+            assert_eq!(*t.host.server.offsets.lock().unwrap(), offsets);
+        }
     }
 
     #[tokio::test(start_paused = true)]

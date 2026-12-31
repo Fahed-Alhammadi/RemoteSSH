@@ -29,6 +29,7 @@ use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::client::RawSftpSession;
 use russh_sftp::protocol::{FileAttributes, OpenFlags, SftpHandle, StatusCode};
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -138,6 +139,10 @@ pub type ShellChannel = russh::Channel<client::Msg>;
 /// 64 KiB per request; 64 in flight on the fast path.
 const CHUNK: u32 = 64 * 1024;
 const FAST_WINDOW: usize = 64;
+/// An upload that resumes writes this much of the end of the partial file again. A server may write the
+/// blocks it was sent out of order, so an upload that was cut off can leave gaps there; `write_from` never
+/// writes further than this past the oldest block the server has not confirmed.
+const RESUME_OVERLAP: u64 = FAST_WINDOW as u64 * CHUNK as u64;
 /// SFTP requests have their own reply timeout, so a stalled server cannot hold a call forever.
 const REQUEST_TIMEOUT_SECS: u64 = 60;
 const KEEPALIVE: Duration = Duration::from_secs(30);
@@ -600,12 +605,18 @@ impl SftpSession {
         let sftp = &*self.sftp;
         let write = |at: u64, data: Vec<u8>| async move {
             let n = data.len() as u64;
-            sftp.write(handle, at, data).await.map(|_| n)
+            sftp.write(handle, at, data).await.map(|_| (at, n))
         };
         let mut in_flight = FuturesUnordered::new();
+        // Where the blocks in flight start: the lowest is the end of what is surely written.
+        let mut open = BTreeSet::new();
         let (mut next, mut done, mut eof) = (offset, offset, false);
         loop {
-            while !eof && in_flight.len() < window {
+            while !eof
+                && in_flight.len() < window
+                && next + u64::from(self.write_chunk)
+                    <= open.first().copied().unwrap_or(next) + RESUME_OVERLAP
+            {
                 let data = read_chunk(source, self.write_chunk as usize).await?;
                 if data.is_empty() {
                     eof = true;
@@ -613,6 +624,7 @@ impl SftpSession {
                 }
                 let n = data.len();
                 in_flight.push(write(next, data));
+                open.insert(next);
                 next += n as u64;
                 pace(&mut throttle, n, cancel).await?;
             }
@@ -621,7 +633,8 @@ impl SftpSession {
                 acked = in_flight.next() => acked,
             };
             match acked {
-                Some(Ok(n)) => {
+                Some(Ok((at, n))) => {
+                    open.remove(&at);
                     done += n;
                     progress(done);
                 }
@@ -1065,6 +1078,7 @@ impl RemoteSession for SftpSession {
         if cancel.is_cancelled() {
             return Err(SessionError::cancelled());
         }
+        let offset = offset.saturating_sub(RESUME_OVERLAP);
         // The local file is opened first, so a missing one never truncates the remote file.
         let mut source = tokio::fs::File::open(local).await?;
         source.seek(std::io::SeekFrom::Start(offset)).await?;
