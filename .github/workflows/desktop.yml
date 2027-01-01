@@ -149,24 +149,35 @@ jobs:
       - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2.91.15
         with:
           tool: cargo-audit
-      # The advisory database is fetched first, so a fetch failure does not count as an advisory below.
-      - name: Fetch the advisory database
-        run: git clone --depth 1 https://github.com/rustsec/advisory-db.git ~/.cargo/advisory-db
-      # Fails on vulnerabilities only; "unmaintained" warnings are printed but do not fail.
+      # Red for an advisory, and when a check could not be done: cargo audit only prints that and goes on. It fetches the
+      # advisories and the crates.io index itself; --no-fetch would also skip the index, which says what was withdrawn.
+      # A withdrawn ("yanked") or unmaintained crate is only a warning: neither means that it is unsafe.
       - name: cargo audit
         id: cargo
-        run: cargo audit --no-fetch --file desktop/src-tauri/Cargo.lock
+        timeout-minutes: 5 # without the index it tries again and again; normally it takes seconds
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/cargo-audit.log" status=0
+          cargo audit --color never --file desktop/src-tauri/Cargo.lock 2>&1 | tee "$log" || status=$?
+          # A failed download ends with the same code as an advisory; only an advisory gets an issue below.
+          if grep -qE '^error: [0-9]+ vulnerabilit(y|ies) found' "$log"; then echo "advisory=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^Warning: +yanked' "$log"; then echo "::warning::Cargo.lock holds a withdrawn (yanked) crate, see the log"; fi
+          if grep -qE "^ *(error|warning): couldn't" "$log" || ! grep -q 'Updating crates.io index' "$log"; then
+            echo "::error::cargo audit could not check everything, see the log"
+            exit 1
+          fi
+          exit "$status"
       - name: npm audit (runtime dependencies)
         id: npm
         if: always()
         working-directory: desktop
         run: npm audit --omit=dev
-      # Only when an audit itself failed (not an install or advisory-database fetch failure). One open issue at a
+      # Only when an audit itself failed (not an install or a download for cargo audit). One open issue at a
       # time: a later weekly failure with the issue still open adds nothing.
       - name: Open an issue for the advisory
         if: >-
           always() && github.event_name == 'schedule' &&
-          (steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure')
+          (steps.cargo.outputs.advisory == 'true' || steps.npm.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
