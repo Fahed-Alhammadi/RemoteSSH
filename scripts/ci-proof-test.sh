@@ -175,3 +175,5 @@ release "never without a list of paths" refused
 
 [ "$failed" = 0 ] || { echo "ci-proof test failed" >&2; exit 1; }
 echo "ci-proof test passed"
+
+exit 1 # broken on purpose, never merged
