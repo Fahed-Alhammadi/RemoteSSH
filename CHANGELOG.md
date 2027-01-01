@@ -7,6 +7,7 @@ All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 
 - **Windows:** uninstalling RemoteSSH now also removes the installer's own registry entries (install folder, language and
   the `.remotessh` file type). Your sites and settings stay, unless you tick the box to delete them.
+  If another program opened `.remotessh` files before, or does now, it keeps the file type.
 
 ## 3.1.4 (2027-01-01)
 
