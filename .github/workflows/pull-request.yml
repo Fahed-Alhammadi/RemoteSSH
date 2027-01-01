@@ -1,0 +1,16 @@
+name: Pull request
+
+# Starts for every pull request, also one that changes only texts or the website, and does nothing: it is the signal for
+# ci-passed.yml, which would otherwise never answer there.
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "ci-passed.yml takes it from here."

@@ -62,8 +62,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # to compare with earlier commits
-      - run: shellcheck scripts/ci-proof.sh scripts/ci-proof-test.sh
+      - run: shellcheck scripts/ci-proof.sh scripts/ci-proof-test.sh scripts/ci-passed.sh scripts/ci-passed-test.sh
       - run: scripts/ci-proof-test.sh
+      - run: scripts/ci-passed-test.sh
       - id: proof
         env:
           GH_TOKEN: ${{ github.token }}
