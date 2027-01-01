@@ -3,6 +3,15 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## 3.1.4 (2027-01-01)
+
+**Updated libraries, among them a security fix for the one that talks to the Linux desktop.**
+
+- **Linux, security:** the D-Bus library zbus is updated to 5.19.3. In older versions a program that offers a service on
+  D-Bus could stop answering (RUSTSEC-2026-0752). RemoteSSH offers one, to keep a single copy open, but does not do what
+  leads to the fault, so this is a precaution.
+- Other small library updates on all three systems. Nothing changes in how RemoteSSH works.
+
 ## 3.1.3 (2026-12-31)
 
 **Security fixes for Linux, a double click on a `.remotessh` file imports it, and interrupted SFTP uploads can no longer

@@ -11,6 +11,8 @@ Only the [latest release](https://github.com/Fahed-Alhammadi/RemoteSSH/releases/
 | 3.1.x | ✅ |
 | 3.0.x and older | ❌ |
 
+3.1.4 updates the D-Bus library on Linux for [RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752). RemoteSSH does not do what leads to that fault, so this is a precaution.
+
 Fixed in 3.1.3, Linux only: another program running as the same user could cut RemoteSSH off from the desktop's message bus (D-Bus) or make it use a lot of memory ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724), [-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740), [-0741](https://rustsec.org/advisories/RUSTSEC-2026-0741)). 3.1.1 and older are affected: please update.
 
 The 2.x Mac app does not update itself to 3.0. Export your sites, remove it and install 3.0 (see [Installing and updating](docs/guides/install.md#updating-to-30-on-macos)). RemoteSSH 1.x for Windows and Linux does not update itself either (see [Updating from 1.x](docs/guides/install.md#updating-from-1x-on-windows-and-linux)).
