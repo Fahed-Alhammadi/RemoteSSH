@@ -152,34 +152,62 @@ def open_app(name, program, out, env=None, file=None, imported=None):
     print(f'{name}: open, with its window')
 
 
-# Another program of the same publisher: its settings must stay.
-NEIGHBOUR = r'HKCU:\Software\Fahed Alhammadi\Neighbour'
-LEFT = r"""
-Get-ChildItem 'HKCU:\Software\Fahed Alhammadi', HKCU:\Software\Classes, HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall |
-  Where-Object PSChildName -match remotessh | ForEach-Object Name
-"""
+# The registry of the Windows installer, all below HKEY_CURRENT_USER\Software (src-tauri/windows/hooks.nsh).
+NEIGHBOUR = r'Fahed Alhammadi\Neighbour'  # another program of the same publisher
+SITES_TYPE = r'Classes\.remotessh'
+OURS = [r'Fahed Alhammadi\RemoteSSH', r'Classes\RemoteSSH sites', r'Microsoft\Windows\CurrentVersion\Uninstall\RemoteSSH']
 
 
-def uninstall_windows():
-    """A silent uninstall leaves the user's sites, and nothing of the installer (src-tauri/windows/hooks.nsh)."""
-    def registry():
-        return run('powershell', '-NoProfile', '-Command', LEFT).splitlines()
+def registry(key):
+    """The values of a key, None when it is not there."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Software\\' + key) as k:
+            return dict(winreg.EnumValue(k, n)[:2] for n in range(winreg.QueryInfoKey(k)[1]))
+    except FileNotFoundError:
+        return None
 
+
+def give_type_to(program):
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, 'Software\\' + SITES_TYPE) as k:
+        winreg.SetValueEx(k, '', 0, winreg.REG_SZ, program)
+
+
+def uninstall_windows(case, type_after):
+    """A silent uninstall leaves the user's sites, the file type as `type_after`, and nothing of the installer."""
     folder = os.path.join(os.environ['LOCALAPPDATA'], 'RemoteSSH')
-    run('powershell', '-NoProfile', '-Command', f"New-Item -Force '{NEIGHBOUR}' | Out-Null")
-    if len(registry()) != 4:
-        sys.exit(f'::error::four registry keys expected while it is installed, found {registry()}')
+    if None in map(registry, OURS):
+        sys.exit(f'::error::{case}: these keys are not all there while it is installed: {OURS}')
     run(os.path.join(folder, 'uninstall.exe'), '/S')
+
+    def left():
+        return [k for k in OURS if registry(k) is not None] + [folder] * os.path.exists(folder)
+
     end = time.time() + 60  # it goes on in a copy of itself and returns at once
-    while (os.path.exists(folder) or registry()) and time.time() < end:
+    while (left() or registry(SITES_TYPE) != type_after) and time.time() < end:
         time.sleep(2)
-    if os.path.exists(folder) or registry():
-        sys.exit(f'::error::left after the uninstall: {registry()}, folder: {os.path.exists(folder)}')
-    if run('powershell', '-NoProfile', '-Command', f"Test-Path '{NEIGHBOUR}'") != 'True':
-        sys.exit("::error::the uninstall removed another program's registry key")
+    if left() or registry(SITES_TYPE) != type_after:
+        sys.exit(f'::error::{case}: left after the uninstall: {left()}; .remotessh is {registry(SITES_TYPE)}, not {type_after}')
+    if registry(NEIGHBOUR) is None:
+        sys.exit(f"::error::{case}: the uninstall removed another program's registry key")
     if not os.path.exists(os.path.join(DATA, 'sites.json')):
-        sys.exit("::error::the uninstall removed the user's sites")
-    print('uninstalled: nothing left in the registry, the sites are kept')
+        sys.exit(f"::error::{case}: the uninstall removed the user's sites")
+    print('uninstalled,', case)
+
+
+def check_uninstalls(folder):
+    """The package is installed, over the one before. Another program had the file type before both."""
+    import winreg
+    winreg.CreateKey(winreg.HKEY_CURRENT_USER, 'Software\\' + NEIGHBOUR).Close()
+    uninstall_windows('the program before gets the file type back', {'': 'Before.Sites'})
+    install(folder)
+    give_type_to('Later.Sites')
+    uninstall_windows('a program that took the file type over keeps it', {'': 'Later.Sites'})
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, 'Software\\' + SITES_TYPE)
+    install(folder)
+    install(folder)
+    uninstall_windows('nobody else has the file type', None)
 
 
 def main():
@@ -191,6 +219,8 @@ def main():
         sys.exit('Only for CI runners: this replaces the installed RemoteSSH and its data.')
     os.makedirs(a.out, exist_ok=True)
 
+    if SYSTEM == 'Windows':
+        give_type_to('Before.Sites')
     program, version = install(a.old)
     print('before:', version)
     run(sys.executable, '-I', os.path.join(ROOT, 'desktop', 'e2e', 'seed_data.py'), DATA, 'light', '', '', 'demo.example.com', '22', '-')
@@ -231,7 +261,7 @@ def main():
         sys.exit(f'::error::opening a site list: {want} expected, the sites are {names()}')
     print('a site list opened from the desktop', 'asks before it is imported' if SYSTEM == 'Darwin' else 'is imported')
     if SYSTEM == 'Windows':
-        uninstall_windows()
+        check_uninstalls(a.new)
 
 
 main()
