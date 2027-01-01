@@ -5,7 +5,8 @@
 
 The version before (--old) is installed and given a site list first; the new one (--new) goes over it and must start,
 report its version and still have the sites. On Linux the AppImage is opened too. Then a site list is opened the way a
-double click does it, and imported (on the Mac only the picture shows the question). Pictures go to --out.
+double click does it, and imported (on the Mac only the picture shows the question). On Windows it is uninstalled at the
+end and must take its registry entries with it. Pictures go to --out.
 Never run it on a computer someone uses: it replaces the installed RemoteSSH and its data. Needs CI=true."""
 import argparse, glob, json, os, platform, plistlib, signal, subprocess, sys, time
 
@@ -151,6 +152,36 @@ def open_app(name, program, out, env=None, file=None, imported=None):
     print(f'{name}: open, with its window')
 
 
+# Another program of the same publisher: its settings must stay.
+NEIGHBOUR = r'HKCU:\Software\Fahed Alhammadi\Neighbour'
+LEFT = r"""
+Get-ChildItem 'HKCU:\Software\Fahed Alhammadi', HKCU:\Software\Classes, HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall |
+  Where-Object PSChildName -match remotessh | ForEach-Object Name
+"""
+
+
+def uninstall_windows():
+    """A silent uninstall leaves the user's sites, and nothing of the installer (src-tauri/windows/hooks.nsh)."""
+    def registry():
+        return run('powershell', '-NoProfile', '-Command', LEFT).splitlines()
+
+    folder = os.path.join(os.environ['LOCALAPPDATA'], 'RemoteSSH')
+    run('powershell', '-NoProfile', '-Command', f"New-Item -Force '{NEIGHBOUR}' | Out-Null")
+    if len(registry()) != 4:
+        sys.exit(f'::error::four registry keys expected while it is installed, found {registry()}')
+    run(os.path.join(folder, 'uninstall.exe'), '/S')
+    end = time.time() + 60  # it goes on in a copy of itself and returns at once
+    while (os.path.exists(folder) or registry()) and time.time() < end:
+        time.sleep(2)
+    if os.path.exists(folder) or registry():
+        sys.exit(f'::error::left after the uninstall: {registry()}, folder: {os.path.exists(folder)}')
+    if run('powershell', '-NoProfile', '-Command', f"Test-Path '{NEIGHBOUR}'") != 'True':
+        sys.exit("::error::the uninstall removed another program's registry key")
+    if not os.path.exists(os.path.join(DATA, 'sites.json')):
+        sys.exit("::error::the uninstall removed the user's sites")
+    print('uninstalled: nothing left in the registry, the sites are kept')
+
+
 def main():
     a = argparse.ArgumentParser()
     for name in ('new', 'old', 'version', 'out'):
@@ -199,6 +230,8 @@ def main():
     if names() != want:
         sys.exit(f'::error::opening a site list: {want} expected, the sites are {names()}')
     print('a site list opened from the desktop', 'asks before it is imported' if SYSTEM == 'Darwin' else 'is imported')
+    if SYSTEM == 'Windows':
+        uninstall_windows()
 
 
 main()

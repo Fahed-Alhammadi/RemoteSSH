@@ -3,6 +3,11 @@
 All notable changes to RemoteSSH. Releases before 1.4.0 are described on the
 [releases page](https://github.com/Fahed-Alhammadi/RemoteSSH/releases).
 
+## Unreleased
+
+- **Windows:** uninstalling RemoteSSH now also removes the installer's own registry entries (install folder, language and
+  the `.remotessh` file type). Your sites and settings stay, unless you tick the box to delete them.
+
 ## 3.1.4 (2027-01-01)
 
 **Updated libraries, among them a security fix for the one that talks to the Linux desktop.**
