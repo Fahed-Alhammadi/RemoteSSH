@@ -100,6 +100,9 @@ pictures in `Website/images/` from those screenshots.
   `example.com` and the demo user `alex`.
 - **Docs in the same change:** a feature users see updates the README, the guides in `docs/` and the website.
 
+GitHub starts only the tests that your change can break. The check `CI passed` sums them up and must be green before a
+merge; a change of only texts gets it within a minute.
+
 ## How RemoteSSH is made
 
 - **One app for three systems.** A Tauri 2 app: the Rust core in `desktop/src-tauri/` does every connection, transfer
