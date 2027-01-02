@@ -2,7 +2,8 @@ name: CodeQL
 
 # Reads RemoteSSH's own code for security mistakes; Dependabot and the audit job of desktop.yml only know the libraries.
 # Once a week and by hand, not with every change: findings go to Security > Code scanning and hold up nothing.
-# A pull request runs it only when this file changes, so an update of the action is tried before it is merged.
+# A pull request runs it only when this file changes, so an update of the action is tried before it is merged. The merge
+# then runs it on main: without a push trigger next to pull_request, CodeQL puts a warning on every run.
 #
 # Swift is left out: the only file is scripts/make-icon.swift, which draws the app icon and is not part of the app. It
 # needs AppKit, so a Mac runner every week.
@@ -11,6 +12,9 @@ on:
   schedule:
     - cron: '47 4 * * 4'
   pull_request:
+    branches: [main]
+    paths: ['.github/workflows/codeql.yml']
+  push:
     branches: [main]
     paths: ['.github/workflows/codeql.yml']
   workflow_dispatch:
